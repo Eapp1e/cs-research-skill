@@ -1,6 +1,6 @@
 # 04 · Stage 3–4: Experiments, Integrity Audit & Publication Figures
 
-Distilled from `wanshuiyin/Auto-claude-code-research-in-sleep` (`experiment-audit`, `ablation-planner`), `fcakyon/labrat`, `Haojae/scipilot-figure-skill`, `ChenLiu-1996/figures4papers`, and `HKUSTDial/Supervisor-Skills`.
+> Experimental design, multi-seed statistical testing, 4-layer integrity audit, and publication-grade CS figure workflows.
 
 ---
 

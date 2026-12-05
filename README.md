@@ -12,7 +12,10 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat" alt="MIT License" /></a>
   <img src="https://img.shields.io/badge/Python-3.8%2B%20Zero--Dep-3776ab?style=flat&logo=python&logoColor=white" alt="Python 3.8+ Zero Dependencies" />
   <img src="https://img.shields.io/badge/CS%20Venues-272%20(Tier%200%20%E2%86%92%20S)-6f42c1?style=flat" alt="272 CS Venues" />
-  <img src="https://img.shields.io/badge/Agents-Antigravity%20%7C%20Claude%20%7C%20Codex%20%7C%20Cursor-000000?style=flat" alt="Supported Agents" />
+</p>
+
+<p>
+  <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
 </p>
 
 <p>
@@ -39,7 +42,7 @@
 - **广度 + 深度实时论文调研**：联合检索 **OpenAlex / arXiv / Crossref** 并支持 **2-Hop 引文滚雪球**，自动对齐 272 会刊库标注 CCF/Tier 等级、按技术范式 MECE 聚类，一键输出详细调研报告、干净 BibTeX 与 L1/L2 证据台账。
 - **全梯度会刊库与拒稿级联**：覆盖 Tier 0 / 中文 T1–T3 / CCF-C / B / A / Nature CS，按研究方向、证据强度与审稿周期智能推荐冲刺/目标/保底梯队及会议转期刊路线。
 - **确定性审计替代纯 Prompt 嘴炮**：内置纯 Python 3 零依赖脚本，硬核校验多种子统计显著性、矢量图排版 QA、6 层中英去 AI 腔、反防御表达、BibTeX 三层核验、公式-代码对齐、日志数值漂移与双盲脱敏。
-- **开箱即用、极简轻量化**：根目录即为标准 Skill（`SKILL.md`），无需安装脚本，一行 `git clone` 原生适配 **Google Antigravity / Claude Code / Codex / Cursor**。
+- **开箱即用、极简轻量化**：根目录即为标准 `SKILL.md` 规范结构，无需安装脚本，一行 `git clone` 即可在任意兼容 Agent Skills 标准的客户端中使用。
 
 ---
 
@@ -79,20 +82,10 @@ flowchart LR
 
 ## 快速安装
 
-根目录即为标准 Agent Skill，按你使用的客户端执行**一行克隆命令**即可生效：
+根目录即为标准 Agent Skill，直接克隆到你所用客户端的 `skills` 目录即可生效：
 
 ```bash
-# Google Antigravity（工作区级）
-git clone https://github.com/Eapp1e/cs-research-skill.git .agents/skills/cs-research-skill
-
-# Claude Code
-git clone https://github.com/Eapp1e/cs-research-skill.git ~/.claude/skills/cs-research-skill
-
-# Codex
-git clone https://github.com/Eapp1e/cs-research-skill.git ~/.codex/skills/cs-research-skill
-
-# Cursor
-git clone https://github.com/Eapp1e/cs-research-skill.git ~/.cursor/skills/cs-research-skill
+git clone https://github.com/Eapp1e/cs-research-skill.git <your-skills-dir>/cs-research-skill
 ```
 
 ---

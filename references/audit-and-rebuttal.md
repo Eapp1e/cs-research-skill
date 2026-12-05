@@ -1,6 +1,6 @@
 # 06 · Stage 6: Multi-Gate Integrity Audit & 5-Seat Adversarial Peer Review
 
-Distilled from `Imbad0202/academic-research-skills` (7-Mode Failure Gate, L3 Citation Audit, 5-Seat Panel), `wanshuiyin/Auto-claude-code-research-in-sleep` (ARIS Bottom-Up Audit & Stop Conditions), `fcakyon/labrat` (7-Check Paper Audit), and `Ar9av/PaperOrchestra`.
+> Unified quality gates, integrity audits, and multi-seat simulated peer review for Computer Science papers.
 
 ---
 
