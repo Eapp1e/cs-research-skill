@@ -6,15 +6,13 @@ Use this playbook whenever the user supplies a **CS research direction, subfield
 
 ---
 
-## Phase 0 — Intent Preservation & Multi-Angle Query Expansion
+## Phase 0 — Survey Plan, Intent Preservation & Query Expansion
 
-1. **Preserve the user's exact topic/direction verbatim** (if given in Chinese, formulate an accurate English core query for international CS APIs while keeping the original Chinese phrasing for Chinese CNKI/CCF-ZH coverage).
-2. **Identify the primary CS Subfield** (`SYS | NET | SEC | SEPL | DBDM | THEORY | GM | AI | HCI | CROSS`) so `survey.py` scopes arXiv categories accurately.
-3. **Design 2–3 complementary expansion sub-queries** (`--queries "q1; q2; q3"`):
-   - **Core topic query** (canonical technical term, e.g., `"KV cache compression large language model"`)
-   - **Alternative terminology / mechanism synonym** (e.g., `"token eviction memory efficient attention inference"`)
-   - **Survey / benchmark / evaluation query** (e.g., `"KV cache benchmark survey long context"`)
-   - *(Optional for Tier ZH)*: Search domestic Chinese CCF T1/T2 journals (`计算机学报`/`软件学报`/`计算机研究与发展`) via web search to complement English APIs.
+Before running any API calls, output a concise **Survey Execution Plan** (and log it in `work_plan.md` if inside a paper workspace):
+- **Target Scope & Subfield**: Exact user topic + primary CS subfield (`SYS | NET | SEC | SEPL | DBDM | THEORY | GM | AI | HCI | CROSS`).
+- **Query Strategy**: 1 core English query + 2–3 complementary expansion queries (`--queries "q1; q2; q3"`): canonical term, mechanism synonym, and survey/benchmark query (+ Chinese CCF T1/T2 search when targeting `Tier ZH`).
+- **Quantitative Acceptance Targets**: Broad pool ≥ 30–60 deduplicated real papers, ≥ 20% Tier S/A/B coverage (where mature), 2-hop snowballing enabled, Top 10–15 deep mechanistic dossiers, 0 BibTeX syntax errors, 0 remaining `[DEEP-READ]`/`[SYNTHESIZE]` tags.
+- **Risks & Fallbacks**: If narrow/emerging topic yields < 20 papers, broaden synonyms or lower `--since`; if abstracts lack numbers, upgrade top papers via web/arXiv full-text inspection (`[VERIFIED-FULLTEXT]`).
 
 ---
 
@@ -71,13 +69,13 @@ Replace every remaining `[DEEP-READ]` / `[SYNTHESIZE]` placeholder in `literatur
 
 ---
 
-## Phase 4 — Final Verification & Seamless Handoff to Full Paper Pipeline
+## Phase 4 — Post-Survey Evaluation Scorecard & Seamless Handoff
 
-Before delivering the final report to the user:
-1. Verify **ZERO `[DEEP-READ]` / `[SYNTHESIZE]` / `[TODO]` placeholders** remain in `literature/deep_survey_report.md`.
-2. Verify BibTeX hygiene via `python scripts/_checks/bib.py` (or check `survey_refs.bib` integrity) and update `literature/evidence_ledger.json` with refined `l3_verified_claims` & MECE `taxonomy_cluster` labels.
-3. Present the executive findings clearly and link to the saved report (`literature/deep_survey_report.md`), BibTeX (`literature/survey_refs.bib`), and ledger (`literature/evidence_ledger.json`).
-4. **Bridge to Stage 1**: Ask the user which of the recommended Research Gaps / Idea Blueprints they want to lock into a formal **`research_contract.md` (`GATE 1`)** to begin end-to-end paper execution!
+Before presenting the final report, run a mandatory **Post-Survey Quality Evaluation** (append to `evaluation_log.md` if inside a workspace, or include at the end of the reply):
+1. **Completeness Check**: Verify **ZERO `[DEEP-READ]` / `[SYNTHESIZE]` / `[TODO]` placeholders** remain in `literature/deep_survey_report.md`.
+2. **Deterministic Hygiene Check**: Audit `literature/survey_refs.bib` via `python scripts/_checks/bib.py` (0 errors) and update `literature/evidence_ledger.json` with refined `l3_verified_claims` & MECE `taxonomy_cluster` labels.
+3. **Survey Evaluation Scorecard**: Report PRISMA funnel numbers, Tier `S/A/B` share, 2-hop snowball yield, `[VERIFIED-FULLTEXT]` vs `[VERIFIED-ABSTRACT]` ratio, 5-dim self-rating (`Coverage / Depth / MECE Clarity / Gap Actionability / Citation Integrity`), and any coverage blind spots (e.g., non-indexed industry tech reports or Chinese journals).
+4. **Deliver & Bridge**: Present executive findings with links to `literature/deep_survey_report.md`, `literature/survey_refs.bib`, and `literature/evidence_ledger.json`, and list the top recommended Research Gaps ready to launch directly into `research_contract.md` if the user wants to write a paper.
 
 ---
 

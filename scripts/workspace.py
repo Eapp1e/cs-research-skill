@@ -234,6 +234,45 @@ def main() -> int:
         write_if_missing(dst_path, body, args.force)
 
     write_if_missing(
+        root / "work_plan.md",
+        f"# Detailed Execution Plan: {args.title}\n\n"
+        f"- **Subfield / Archetype / Tier**: `{sf}` / `{arch}` / `Tier {tr}` (`{args.venue}`)\n"
+        f"- **Created**: `{today}`\n\n"
+        "## 1. Stage-by-Stage Execution Roadmap & Quantitative Acceptance Criteria\n"
+        "| Stage | Planned Tasks | Primary Script / Tool | Target Deliverable | Quantitative Acceptance Gate | Status |\n"
+        "| :--- | :--- | :--- | :--- | :--- | :---: |\n"
+        "| **S0** | Venue ladder, workspace & format lock | `scripts/venues.py`, `scripts/workspace.py` | `paper_state.json` | 0 DB errors; stretch/target/backup locked | `DONE` |\n"
+        "| **S1** | 5-dim idea evaluation & falsification test | `scripts/audit.py --stage S1` | `idea_card.md`, `research_contract.md` | Min dim >= 3, mean >= 3.8, `PASS` | `PENDING` |\n"
+        "| **S2** | Broad+deep survey, 2-hop snowball & MECE | `scripts/survey.py`, `scripts/audit.py --stage S2` | `literature/deep_survey_report.md`, `survey_refs.bib` | >= 30 screened papers, 0 BibTeX errors, 0 `[DEEP-READ]` | `PENDING` |\n"
+        "| **S3** | Multi-seed experiments, ablations & stats | `scripts/stats.py` | `experiments/protocol.md`, `paper/tables/*.tex` | >= 3 seeds, CI + p-value verified, 0 log drift | `PENDING` |\n"
+        "| **S4** | Claim-evidence lock & vector figures QA | `scripts/figures.py` | `claim_evidence_map.md`, `figures/*.pdf` | 100% claim coverage, 0 layout/overlap issues | `PENDING` |\n"
+        "| **S5** | Full-section drafting, anti-defensive & de-AI | `scripts/_checks/draft.py` | `paper/main.tex`, `paper/sections/*.tex` | 0 blocking prose/ref/term errors | `PENDING` |\n"
+        "| **S6** | Multi-gate audit & 5-seat simulated review | `scripts/audit.py --stage S6` | `reviews/audit_bundle.md`, `reviews/panel_review.md` | Readiness >= 90/100, 0 P0 defects | `PENDING` |\n"
+        "| **S7** | Double-blind scrub, submit & rebuttal | `scripts/rebuttal.py`, `scripts/audit.py --stage S7B` | `submission/`, `rebuttal/rebuttal_matrix.md` | 0 anonymity leaks; 100% concerns addressed | `PENDING` |\n"
+        "| **S8** | Camera-ready, artifact check & slides | `scripts/audit.py --stage S8` | `camera_ready/`, `artifact_checklist.md` | 0 secret leaks; repro checklist passed | `PENDING` |\n\n"
+        "## 2. Resource, Compute & Timeline Budget\n"
+        "- **Deadline**: `[TODO: YYYY-MM-DD]` · **Compute**: `[TODO: GPUs / hours]` · **Key Dependencies**: `[TODO]`\n\n"
+        "## 3. Risk Register & Fallbacks\n"
+        "| Risk | Impact | Mitigation / Fallback |\n"
+        "| :--- | :---: | :--- |\n"
+        "| Main hypothesis falsified in 48h kill test | High | Pivot mechanism or re-scope to measurement/analysis archetype (`L3`/`L4`) |\n"
+        "| Compute / deadline overrun | Medium | Prioritize core main-table + key ablation; cascade to next venue tier via `venues.py --cascade` |\n",
+        args.force,
+    )
+    write_if_missing(
+        root / "evaluation_log.md",
+        f"# Stage Evaluation & Quality Ledger: {args.title}\n\n"
+        "> Record an objective quantitative + qualitative evaluation after every completed stage or iteration.\n\n"
+        "## 1. Milestone Evaluation History\n"
+        "| Stage / Round | Date | Req. Coverage | Deterministic Script Metrics | Soundness | Evidence | Completeness | Venue-Fit | Clarity | Blocking Issues | Decision |\n"
+        "| :--- | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n"
+        f"| `S0 Init` | `{today}` | `PASS` | `workspace.py` exit 0 ({len(sections)} sections) | `-` | `-` | `5/5` | `5/5` | `-` | `0` | `PROCEED` |\n\n"
+        "## 2. Detailed Stage Assessments & Iteration Deltas\n"
+        "<!-- Append per-stage evaluation notes: verified wins, remaining [TODO] gaps, weak spots, and concrete next actions. -->\n",
+        args.force,
+    )
+
+    write_if_missing(
         root / "idea_card.md",
         f"# Idea Card: {args.title}\n\n## Original User Query (Verbatim)\n> [TODO: paste exact prompt]\n\n"
         "## 5-Dimensional Evaluation (1-5)\n- Problem Significance & Tension: `/5`\n- Core Mechanism Delta: `/5`\n"

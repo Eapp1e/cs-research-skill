@@ -1,6 +1,26 @@
 # 06 · Stage 6: Multi-Gate Integrity Audit & 5-Seat Adversarial Peer Review
 
-> Unified quality gates, integrity audits, and multi-seat simulated peer review for Computer Science papers.
+> Unified quality gates, per-stage evaluation rubrics, integrity audits, and multi-seat simulated peer review for Computer Science papers.
+
+---
+
+## 0. Per-Stage Execution Evaluation Rubric (`evaluation_log.md`)
+
+After completing **any** stage (`S0`–`S8`), record a structured evaluation row in `evaluation_log.md` (or output an inline Evaluation Scorecard for standalone tasks) against these quantitative criteria:
+
+| Stage | Primary Verification Command | Quantitative Pass Threshold | Core Quality Dimensions Checked |
+| :--- | :--- | :--- | :--- |
+| **S0 Setup** | `python scripts/venues.py --validate-db` | 0 DB errors; stretch/target/backup venues locked; `work_plan.md` populated | Venue-fit, deadline/page feasibility |
+| **S1 Idea** | `python scripts/audit.py --project . --stage S1` | `PASS`; min 5-dim score ≥ 3, mean ≥ 3.8; falsification kill test specified | Significance, novelty delta, soundness |
+| **S2 Survey** | `python scripts/audit.py --project . --stage S2` | 0 BibTeX errors; 0 `[DEEP-READ]`/`[SYNTHESIZE]`; MECE ≥ 3 paradigms | Breadth (PRISMA/Tier S-A), mechanistic depth |
+| **S3 Exp** | `python scripts/stats.py` | ≥ 3 seeds; CI + paired significance test; 0 unverified table cells | Statistical rigor, fair budgets, ablations |
+| **S4 Figures** | `python scripts/figures.py` | `qa_passed=True`; 0 legend overlap / text clip; 100% claim-map coverage | Visual clarity, claim-to-figure grounding |
+| **S5 Draft** | `python scripts/_checks/draft.py paper` | 0 blocking prose/ref/acronym/term-drift errors; 0 AI clichés | Anti-defensive voice, flow, precision |
+| **S6 Audit** | `python scripts/audit.py --project . --stage S6` | Readiness ≥ 90/100; 0 P0 defects; 5-seat panel verdict `ready`/`minor_polish` | Code-formula-log sync, 3-layer BibTeX |
+| **S7 Submit** | `python scripts/audit.py --project . --stage S7B` | 0 anonymity leaks; 100% reviewer concerns mapped; within char budget | Double-blind hygiene, rebuttal persuasiveness |
+| **S8 Release** | `python scripts/audit.py --project . --stage S8` | 0 secret leaks; repro README/seed/license/CITATION verified | Artifact reproducibility & completeness |
+
+If any stage fails its quantitative pass threshold (`blocking_issues > 0`), log the concrete failure root causes in `evaluation_log.md` and run a targeted fix-and-re-evaluate iteration before advancing.
 
 ---
 

@@ -86,6 +86,10 @@ class TestStage1AndStage2Auditors(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             run_cli("workspace.py", "--dir", str(root), "--title", "T", "--subfield", "AI", "--tier", "A")
+            self.assertTrue((root / "work_plan.md").exists())
+            self.assertTrue((root / "evaluation_log.md").exists())
+            self.assertIn("Quantitative Acceptance Gate", (root / "work_plan.md").read_text(encoding="utf-8"))
+            self.assertIn("Milestone Evaluation History", (root / "evaluation_log.md").read_text(encoding="utf-8"))
             r_blk = json.loads(run_cli("_checks/idea.py", "--project", str(root), "--json").stdout)
             self.assertEqual(r_blk["verdict"], "BLOCKED")
 

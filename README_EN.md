@@ -32,8 +32,8 @@
 
 **`cs-research-skill`** is an open Agent Skill orchestrator built for rigorous Computer Science research. It spans **all 10 CS subfields**, **272 curated conferences and journals (arXiv → Chinese CCF T1–T3 → CCF-C/B/A → Nature/Science CS)**, and **7 zero-dependency Python 3 engineering scripts** covering live literature surveys, venue cascades, statistical testing, vector figures, de-AI prose polishing, pre-submission integrity gates, and rebuttals.
 
-> [!IMPORTANT]
-> **Zero-Fabrication & Evidence-Locked Rule**: AI acts strictly as a rigorous research co-pilot and adversarial auditor—never a fabricator. Every paper, number, equation, figure, and citation must trace back to live API records or verified local artifacts; anything missing stays explicitly marked `[TODO]`.
+> [!TIP]
+> **Plan-First · Execution-First · Quantitative Evaluation**: Runs every research task through a disciplined **Detailed Plan → Direct Execution → Scorecard Evaluation** loop without lecturing or false-positive refusals, backed by deterministic Python verification scripts.
 
 ---
 
