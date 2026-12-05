@@ -9,6 +9,8 @@ on:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -16,7 +18,7 @@ jobs:
         python-version: ["3.10", "3.12"]
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Set up Python ${{ matrix.python-version }}
@@ -24,8 +26,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Validate 272-venue CS database
-        run: python skills/cs-research-skill/scripts/venue_advisor.py --validate-db
+      - name: Validate 272-venue database
+        run: python scripts/venues.py --validate-db
 
-      - name: Run full regression test suite (23 tests)
+      - name: Run regression suite
         run: python -m unittest discover -s tests -v
