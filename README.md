@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>cs-research-skill</h1>
+<h1>CS Research Skill</h1>
 
 <p>
   <strong>计算机领域全流程、证据锁定的科研与论文 Agent Skill</strong><br />
