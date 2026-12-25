@@ -1,6 +1,7 @@
 {
-  "schema_version": "1.1",
-  "catalog_note": "Curated CS venue database aligned with CCF 7th Edition (released 2026-03-31), CORE/ICORE, CAS/JCR, and CCF Chinese CS Journal Tiers (T1-T3). Always verify current-year CFP page limits, anonymity rules, and local institutional lists before submission.",
+  "schema_version": "1.2",
+  "last_verified": "2026-12-25",
+  "catalog_note": "Curated CS venue database verified as of 2026-12-25 against CCF 7th Edition (released 2026-03-31), ICORE 2026, CAS 2025/2026 Partition & Early Warning List, Web of Science SCIE status, and CCF Computing High-Quality Journal Catalog (2025, T1-T3). Always verify current-year CFP page limits, anonymity rules, and local institutional lists before submission.",
   "subfields": {
     "SYS": "Computer Architecture, Parallel/Distributed & Storage Systems",
     "NET": "Computer Networks",
@@ -1498,7 +1499,7 @@
       "tier": "C",
       "ccf": "None",
       "core": "N/A",
-      "cas_jcr": "CAS Q3-Q4 / JCR Q2 (OA)",
+      "cas_jcr": "CAS Q4 (Big Category) / JCR Q2 (OA)",
       "lang": "en",
       "double_blind": false,
       "page_limit": "No hard limit (10-18 pp typical)",
@@ -1506,7 +1507,7 @@
       "typical_months": "Rolling",
       "turnaround": "1-2 mo",
       "accept_rate": "~30-40%",
-      "notes": "Fast open-access SCI-E journal; verify institutional OA/warning list policies first.",
+      "notes": "Fast binary-review OA journal; off CAS Warning List since 2023, but CAS Big Category Q4—verify institutional rules first.",
       "turnaround_months_max": 2.0,
       "deadline_months": [
         "Rolling"
@@ -3481,10 +3482,10 @@
         "AI"
       ],
       "type": "journal",
-      "tier": "B",
-      "ccf": "B",
+      "tier": "A",
+      "ccf": "A",
       "core": "N/A",
-      "cas_jcr": "CAS Q1 Top / JCR Q1 (IF ~8+)",
+      "cas_jcr": "CAS Q1 Top / JCR Q1 / CCF-A (7th Ed. 2026)",
       "lang": "en",
       "double_blind": false,
       "page_limit": "12-14 pp",
@@ -3492,7 +3493,7 @@
       "typical_months": "Rolling",
       "turnaround": "3-6 mo",
       "accept_rate": "~22-26%",
-      "notes": "High-IF CAS Q1 Top multimedia & multimodal AI journal (verify latest CCF 7th Ed. rank).",
+      "notes": "Upgraded to CCF-A in 2026 7th Ed.; CAS Q1 Top flagship journal for multimedia & multimodal AI.",
       "turnaround_months_max": 6.0,
       "deadline_months": [
         "Rolling"
@@ -3549,26 +3550,27 @@
       ]
     },
     {
-      "abbr": "MTAP",
-      "full_name": "Multimedia Tools and Applications",
+      "abbr": "MMSJ",
+      "full_name": "Multimedia Systems",
       "subfield": "GM",
       "secondary_subfields": [
-        "AI"
+        "NET",
+        "SYS"
       ],
       "type": "journal",
       "tier": "C",
       "ccf": "C",
       "core": "N/A",
-      "cas_jcr": "CAS Q3-Q4 / JCR Q2",
+      "cas_jcr": "CAS Q3 / JCR Q2 (Active SCIE)",
       "lang": "en",
       "double_blind": false,
-      "page_limit": "15-25 pp",
-      "format": "Springer",
+      "page_limit": "12-16 pp",
+      "format": "Springer 2-col",
       "typical_months": "Rolling",
-      "turnaround": "3-6 mo",
-      "accept_rate": "~35-45%",
-      "notes": "Accessible CCF-C / SCI multimedia application journal.",
-      "turnaround_months_max": 6.0,
+      "turnaround": "4-7 mo",
+      "accept_rate": "~25-35%",
+      "notes": "Active Springer SCIE + CCF-C multimedia systems journal (replaces SCIE-delisted MTAP).",
+      "turnaround_months_max": 7.0,
       "deadline_months": [
         "Rolling"
       ]
@@ -4817,9 +4819,9 @@
       ],
       "type": "journal",
       "tier": "A",
-      "ccf": "B",
+      "ccf": "A",
       "core": "N/A",
-      "cas_jcr": "CAS Q2 / JCR Q1",
+      "cas_jcr": "CAS Q2 / JCR Q1 / CCF-A (7th Ed. 2026)",
       "lang": "en",
       "double_blind": false,
       "page_limit": "7-9 pp (2-col)",
@@ -4827,7 +4829,7 @@
       "typical_months": "Rolling",
       "turnaround": "2-4 mo",
       "accept_rate": "~25%",
-      "notes": "Premier computational biology & AI4Bio journal (Original Paper + Application Note).",
+      "notes": "Upgraded to CCF-A in 2026 7th Ed.; flagship computational biology & bioinformatics journal.",
       "turnaround_months_max": 4.0,
       "deadline_months": [
         "Rolling"
@@ -5229,9 +5231,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T1",
+      "ccf": "T2",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T1 / A类 (CSCD)",
+      "cas_jcr": "CCF 计算领域高质量期刊 T2 (2025 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "12-18 页",
@@ -5239,7 +5241,7 @@
       "typical_months": "Rolling",
       "turnaround": "3-6 mo",
       "accept_rate": "~18-24%",
-      "notes": "国内网络空间安全与密码学顶级中文期刊。",
+      "notes": "国内网络与信息安全代表性中文期刊（2025 目录 T2）。",
       "turnaround_months_max": 6.0,
       "deadline_months": [
         "Rolling"
@@ -5279,9 +5281,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T1",
+      "ccf": "T2",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T1 / B类 (CSCD)",
+      "cas_jcr": "CCF 计算领域高质量期刊 T2 (2025 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "10-14 页",
@@ -5289,7 +5291,7 @@
       "typical_months": "Rolling",
       "turnaround": "3-6 mo",
       "accept_rate": "~20-25%",
-      "notes": "国内模式识别、机器学习与视觉中文核心高口碑期刊。",
+      "notes": "国内模式识别、机器学习与视觉高口碑中文期刊（2025 目录 T2）。",
       "turnaround_months_max": 6.0,
       "deadline_months": [
         "Rolling"
@@ -5304,9 +5306,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T2",
+      "ccf": "T1",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T2 / B类 (CSCD)",
+      "cas_jcr": "CCF 计算领域高质量期刊 T1 (2025 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "9-14 页",
@@ -5314,7 +5316,7 @@
       "typical_months": "Rolling",
       "turnaround": "3-6 mo",
       "accept_rate": "~22-28%",
-      "notes": "国内自然语言处理、大模型与信息检索核心中文期刊。",
+      "notes": "国内自然语言处理、大模型与中文信息处理核心顶刊（2025 目录 T1）。",
       "turnaround_months_max": 6.0,
       "deadline_months": [
         "Rolling"
@@ -5388,9 +5390,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T3",
+      "ccf": "T2",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T3 / 北大中文核心 / CSCD",
+      "cas_jcr": "CCF 计算领域高质量期刊 T2 (2025 / 北大核心 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "8-12 页",
@@ -5398,7 +5400,7 @@
       "typical_months": "Rolling",
       "turnaround": "2-4 mo",
       "accept_rate": "~30-45%",
-      "notes": "审稿快、工程与算法应用友好，适合研究生入门与毕业保底。",
+      "notes": "国内计算机工程与应用主流核心期刊（2025 目录 T2，审稿节奏较快）。",
       "turnaround_months_max": 4.0,
       "deadline_months": [
         "Rolling"
@@ -5415,9 +5417,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T3",
+      "ccf": "T2",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T3 / 北大中文核心 / CSCD",
+      "cas_jcr": "CCF 计算领域高质量期刊 T2 (2025 / 北大核心 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "7-10 页",
@@ -5425,7 +5427,7 @@
       "typical_months": "Rolling",
       "turnaround": "2-4 mo",
       "accept_rate": "~30-45%",
-      "notes": "实用友好的中文核心/CSCD 入门期刊。",
+      "notes": "国内计算机应用核心期刊（2025 目录 T2，录用稳健）。",
       "turnaround_months_max": 4.0,
       "deadline_months": [
         "Rolling"
@@ -5855,7 +5857,7 @@
       "tier": "C",
       "ccf": "None",
       "core": "N/A",
-      "cas_jcr": "CAS Q2-Q3 / JCR Q1 (OA)",
+      "cas_jcr": "CAS Q2-Q3 / JCR Q1 / CCF-2025 High-Quality T1 (OA)",
       "lang": "en",
       "double_blind": false,
       "page_limit": "12-20 pp",
@@ -5863,7 +5865,7 @@
       "typical_months": "Rolling",
       "turnaround": "2-4 mo",
       "accept_rate": "~30-35%",
-      "notes": "Fast open-access security journal hosted by CAS IIE.",
+      "notes": "SpringerOpen security journal; upgraded to T1 in CCF 2025 Computing High-Quality Journal Catalog.",
       "turnaround_months_max": 4.0,
       "deadline_months": [
         "Rolling"
@@ -6736,9 +6738,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T1",
+      "ccf": "T2",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T1 / B类 (CSCD)",
+      "cas_jcr": "CCF 计算领域高质量期刊 T2 (2025 / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "10-16 页",
@@ -6746,7 +6748,7 @@
       "typical_months": "Rolling",
       "turnaround": "3-6 mo",
       "accept_rate": "~20-25%",
-      "notes": "国内计算机视觉、图像图形与多媒体高口碑中文核心期刊。",
+      "notes": "国内计算机视觉与图像处理核心中文期刊（2025 目录 T2）。",
       "turnaround_months_max": 6.0,
       "deadline_months": [
         "Rolling"
@@ -6788,9 +6790,9 @@
       ],
       "type": "journal",
       "tier": "ZH",
-      "ccf": "T2",
+      "ccf": "T1",
       "core": "N/A",
-      "cas_jcr": "CCF 中文 T2 / B类 (EI/CSCD)",
+      "cas_jcr": "CCF 计算领域高质量期刊 T1 (2025晋升 / EI / CSCD)",
       "lang": "zh",
       "double_blind": false,
       "page_limit": "8-12 页",
@@ -6798,10 +6800,62 @@
       "typical_months": "Rolling",
       "turnaround": "2-5 mo",
       "accept_rate": "~22-28%",
-      "notes": "审稿快、中科院空天院主办的中文 EI 核心期刊。",
+      "notes": "2025 版《计算领域高质量科技期刊分级目录》由 T2 晋升为 T1，涵盖通信、雷达、AI 与信息安全。",
       "turnaround_months_max": 5.0,
       "deadline_months": [
         "Rolling"
+      ]
+    },
+    {
+      "abbr": "ATC",
+      "full_name": "ACM SIGOPS Annual Technical Conference (formerly USENIX ATC)",
+      "subfield": "SYS",
+      "secondary_subfields": [
+        "NET",
+        "SEPL"
+      ],
+      "type": "conference",
+      "tier": "A",
+      "ccf": "A",
+      "core": "A",
+      "cas_jcr": "CCF-A (7th Ed. 2026) / CORE A",
+      "lang": "en",
+      "double_blind": true,
+      "page_limit": "12 pp + refs",
+      "format": "ACM 2-col",
+      "typical_months": "Apr-May (global rotation)",
+      "turnaround": "3-4 mo",
+      "accept_rate": "~16-20%",
+      "notes": "Transitioned from USENIX ATC (sunset 2025) to ACM SIGOPS ATC in 2026 (first edition Nov 2026 Hong Kong, 3-yr NA/EU/Asia rotation); CCF-A in 7th Ed.",
+      "turnaround_months_max": 4.0,
+      "deadline_months": [
+        "Apr",
+        "May"
+      ]
+    },
+    {
+      "abbr": "HPDC",
+      "full_name": "ACM International Symposium on High-Performance Parallel and Distributed Computing",
+      "subfield": "SYS",
+      "secondary_subfields": [
+        "CROSS"
+      ],
+      "type": "conference",
+      "tier": "A",
+      "ccf": "A",
+      "core": "A",
+      "cas_jcr": "CCF-A (7th Ed. 2026) / CORE A",
+      "lang": "en",
+      "double_blind": true,
+      "page_limit": "12 pp + refs",
+      "format": "ACM 2-col",
+      "typical_months": "Jan",
+      "turnaround": "3 mo",
+      "accept_rate": "~18-22%",
+      "notes": "Premier HPC, cloud & distributed systems venue; CCF-A in 7th Ed. (2026).",
+      "turnaround_months_max": 3.0,
+      "deadline_months": [
+        "Jan"
       ]
     }
   ]

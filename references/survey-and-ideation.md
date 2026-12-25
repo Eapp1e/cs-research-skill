@@ -1,4 +1,4 @@
-# 09 · Broad & Deep CS Paper Survey Workflow (广度 + 深度论文调研与详细报告)
+# Broad & Deep Literature Survey, Ideation & Workspace Schemas
 
 Use this playbook whenever the user supplies a **CS research direction, subfield, or topic** and asks for a **broad + deep literature survey and detailed research report** (standalone OR as Stage S1/S2 before drafting a paper).
 
@@ -18,7 +18,7 @@ Before running any API calls, output a concise **Survey Execution Plan** (and lo
 
 ## Phase 1 — Broad Harvest & 2-Hop Snowballing (广度调研)
 
-Run the zero-dependency multi-source engine to harvest 60–150 real papers across **OpenAlex (Seminal Cited + Recent SOTA + Relevance)**, **arXiv (`cs.*` recent + relevance)**, and **Crossref (IEEE/ACM/Springer/Elsevier)**, with **272-venue CCF/Tier prestige auto-tagging** and **2-hop citation snowballing**:
+Run the zero-dependency multi-source engine to harvest 60–150 real papers across **OpenAlex (Seminal Cited + Recent SOTA + Relevance)**, **arXiv (`cs.*` recent + relevance)**, and **Crossref (IEEE/ACM/Springer/Elsevier)**, with **274-venue CCF/Tier prestige auto-tagging** and **2-hop citation snowballing**:
 
 ```bash
 python scripts/survey.py \
@@ -79,7 +79,7 @@ Before presenting the final report, run a mandatory **Post-Survey Quality Evalua
 
 ---
 
-# 03 · Stage 1–2: Ideation, Positioning & Systematic Literature Survey
+## Part B · Stage 1–2 Ideation, Positioning & Systematic Literature Survey
 
 Distilled from `HKUSTDial/Supervisor-Skills`, `microsoft/ResearchStudio (IdeaSpark)`, `Orchestra-Research/AI-Research-SKILLs`, `Imbad0202/academic-research-skills`, and `OpenNSWM-Lab/FAROS`.
 
@@ -123,7 +123,7 @@ Every `idea_card.md` MUST contain a **Negative Control & Falsification Block**:
 
 ## 2. Stage 2 — Systematic CS Literature Survey & Evidence Ledger
 
-> **Automated Broad + Deep Survey Engine**: For a full broad-and-deep survey report on any CS topic or direction (multi-source OpenAlex/arXiv/Crossref harvest, 2-hop citation snowballing, 272-venue CCF/Tier auto-tagging, Top-K deep dossiers, BibTeX & `evidence_ledger.json` generation), load [survey-and-ideation.md](./survey-and-ideation.md) and run `python scripts/survey.py --topic "<topic>" --subfield <SF> --snowball --out-dir ./literature`.
+> **Automated Broad + Deep Survey Engine**: For a full broad-and-deep survey report on any CS topic or direction (multi-source OpenAlex/arXiv/Crossref harvest, 2-hop citation snowballing, 274-venue CCF/Tier auto-tagging, Top-K deep dossiers, BibTeX & `evidence_ledger.json` generation), load [survey-and-ideation.md](./survey-and-ideation.md) and run `python scripts/survey.py --topic "<topic>" --subfield <SF> --snowball --out-dir ./literature`.
 
 ### Step 2.1: Multi-Source CS Search Matrix
 Never rely on a single database or LLM memory. Query at least **3 complementary sources** for English CS papers (plus CNKI/Wanfang/CCF-ZH for Tier ZH):
@@ -163,7 +163,7 @@ Before launching expensive experiments or drafting prose, present to the user an
 
 ---
 
-# 08 · Persistent Workspace Layout & Handoff Schemas
+## Part C · Persistent Workspace Layout & Handoff Schemas
 
 Adopted from `OpenNSWM-Lab/FAROS`, `WUBING2023/PaperSpine`, `WenyuChiou/ai-research-skills`, and `jin-s13/ai-research-writing-skill`. Storing all artifacts on disk ensures zero context loss across multi-week research sessions and lets deterministic Python validators audit every stage.
 
@@ -180,7 +180,9 @@ Produces:
 ```text
 <paper-project>/
 ├── paper_state.json                 # Single source of truth for stage, venue, gates & revision history
-├── research_contract.md             # Human-signed problem, claims, falsification pilot & target venues (GATE 1)
+├── work_plan.md                     # Stage-by-stage execution roadmap, acceptance criteria & risk register
+├── evaluation_log.md                # Auto-synced milestone evaluation ledger & 5-dim scorecards
+├── research_contract.md             # Problem, claims, falsification pilot & target venues (GATE 1)
 ├── idea_card.md                     # Verbatim user query + 5-dim score + novelty delta + kill test
 ├── paper_story.md                   # 1-sentence claim, tension, handle, headline numbers
 ├── claim_evidence_map.md            # 1-to-1 Claim <-> Evidence traceability matrix

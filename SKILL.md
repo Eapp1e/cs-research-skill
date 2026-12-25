@@ -11,14 +11,15 @@ description: >-
   formula/citation auditing, simulated peer review, rebuttals, and camera-ready
   release. Triggers on: 发论文, 计算机论文, 科研全流程, 广度调研, 深度调研,
   调研论文, 文献调研, 文献综述, 综述报告, 研究现状, 选刊选会, CCF, 顶会,
-  写论文, 论文润色, 去AI味, 模拟审稿, rebuttal, 回复审稿意见, cs paper,
-  write paper, paper survey, deep literature review, research landscape,
-  target venue, paper audit, citation audit, peer review.
+  写论文, 论文润色, 去AI味, 模拟审稿, rebuttal, 回复审稿意见, 投稿周期,
+  截稿时间, 投稿流程, 投稿注意事项, cs paper, write paper, paper survey,
+  deep literature review, research landscape, target venue, submission
+  timeline, CFP deadline, paper audit, citation audit, peer review.
 ---
 
 # CS Research Skill
 
-A direct, execution-first Computer Science research and publication orchestrator spanning **10 CS subfields**, **272 curated venues (Tier 0 → Tier S)**, and an **8-stage deterministic pipeline**.
+A direct, execution-first Computer Science research and publication orchestrator spanning **10 CS subfields**, **274 curated venues (Tier 0 → Tier S, verified 2026-12)**, and an **8-stage deterministic pipeline**.
 
 ---
 
@@ -52,9 +53,13 @@ Whenever this skill executes any non-trivial task (survey, experiment design, dr
 
 ## 2. Fast Routing
 
+- **Target Venue Submission Lifecycle & Countdown** (*"我想投 NeurIPS/OSDI/TPAMI/计算机学报，给完整投稿周期、时间点与注意事项"*, *"submission timeline"*):
+  1. **Live-Verify Official Current-Year CFP First** (when web access is available, check exact current-year Abstract/Full-Paper/Supp/Rebuttal/Camera-Ready dates and policy updates—never fabricate dates; label verified dates vs. typical windows clearly).
+  2. Run `python scripts/venues.py --venue <TARGET> --timeline [--deadline YYYY-MM-DD] [--lang zh|en]` to output the full `S0 → S8` roadmap, AoE/Beijing timezone conversion, portal rules, arXiv anonymity window, deliverables, and Zero-Desk-Reject checklist.
+  3. Chain directly into `scripts/workspace.py --venue <TARGET> --deadline <DATE>` to turn the timeline into an active 0-to-1 paper workspace (`submission_timeline.md` + `work_plan.md` + LaTeX skeleton).
 - **Broad & Deep Paper Survey** (*"调研某方向论文并给详细报告"*, *"paper survey"*): Load [references/survey-and-ideation.md](./references/survey-and-ideation.md) and run `scripts/survey.py --snowball`, then synthesize deep mechanistic dossiers, MECE taxonomy, contradictions, and publishable gaps directly.
 - **Single-Stage Task** (or `[direct-mode]`): Jump straight to the matching playbook and script below without detours.
-- **End-to-End Paper Project**: Infer subfield/tier/language from context (ask concisely only if ambiguous), initialize via `scripts/workspace.py`, and execute through requested stages smoothly.
+- **End-to-End Paper Project**: Infer subfield/tier/language from context (ask concisely only if ambiguous), initialize via `scripts/workspace.py` (with `--venue` & `--deadline` when known), and execute through requested stages smoothly.
 
 ---
 
@@ -64,22 +69,22 @@ Use `[GATE]` checkpoints only when the user requests staged sign-off; otherwise 
 
 | Stage | Goal | Key Outputs | Playbook (Load On Demand) | CLI Script |
 | :--- | :--- | :--- | :--- | :--- |
-| **S0. Venues & Setup** | Target subfield, archetype & venue cascade | `paper_state.json`, Venue Ladder | [venues-and-subfields.md](./references/venues-and-subfields.md) | `workspace.py`, `venues.py` |
+| **S0. Venues & Setup** | Target subfield, venue cascade & full submission timeline | `paper_state.json`, `submission_timeline.md` | [venues-and-subfields.md](./references/venues-and-subfields.md) | `workspace.py`, `venues.py --timeline` |
 | **S1. Ideation** | 5-dim scoring, tension & falsification plan | `idea_card.md`, `research_contract.md` | [survey-and-ideation.md](./references/survey-and-ideation.md) | `audit.py --stage S1` |
 | **S2. Literature Survey** | OpenAlex/arXiv/Crossref + 2-hop snowball, MECE & gaps | `deep_survey_report.md`, `survey_refs.bib`, `evidence_ledger.json` | [survey-and-ideation.md](./references/survey-and-ideation.md) | `survey.py`, `audit.py --stage S2` |
-| **S3. Experiments** | Protocol, multi-seed CI/significance & stats tables | `experiments/protocol.md`, `paper/tables/*.tex` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `stats.py` |
-| **S4. Story & Figures** | Claim-Evidence Map & vector figures + layout QA | `paper_story.md`, `claim_evidence_map.md`, `figures/*.pdf` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `figures.py` |
-| **S5. Drafting & De-AI** | Confident anti-defensive prose + 6-layer EN/ZH de-AI | `paper/main.tex`, `paper/sections/*.tex` | [writing-and-deai.md](./references/writing-and-deai.md) | `scripts/_checks/draft.py` |
-| **S6. Audit & Review** | 7-mode gate, code-formula-log sync, 3-layer BibTeX, 5-seat panel | `reviews/audit_bundle.md`, `reviews/panel_review.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `audit.py --stage S6` |
+| **S3. Experiments** | Two-loop `results.tsv`, multi-seed CI/Wilcoxon/Holm–Bonferroni | `experiments/protocol.md`, `results.tsv`, `paper/tables/*.tex` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `stats.py` |
+| **S4. Story & Figures** | Claim-Evidence Map, vector figures & Draw.io diagrams + binary QA | `paper_story.md`, `claim_evidence_map.md`, `figures/*.pdf` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `figures.py` |
+| **S5. Drafting & De-AI** | Style calibration, rhetoric layer, `table_lint` & 6-layer de-AI | `paper/main.tex`, `style_profile.json`, `paper/sections/*.tex` | [writing-and-deai.md](./references/writing-and-deai.md) | `audit.py --stage S5`, `_checks/draft.py` |
+| **S6. Audit & Review** | 7-mode gate, code-formula-log-conclusion sync, 3-layer BibTeX, blind 5-seat panel | `reviews/audit_bundle.md`, `reviews/panel_review.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `audit.py --stage S6` / `--stage ALL` |
 | **S7. Submit & Rebuttal** | Double-blind scrub, $P(Z\|X,Y)$ rebuttal or cascade | `submission/`, `rebuttal/rebuttal_matrix.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `rebuttal.py`, `audit.py --stage S7B`, `venues.py --cascade` |
-| **S8. Camera-Ready** | De-anonymize, artifact check, slides & poster | `camera_ready/`, `artifact_checklist.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `audit.py --stage S8` |
+| **S8. Camera-Ready** | De-anonymize, artifact check, Beamer slides, A0 poster & timed talk script | `camera_ready/`, `slides/deck.tex`, `poster_layout.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `audit.py --stage S8`, `workspace.py --disseminate` |
 
 ---
 
 ## 4. CS Subfields & Venue Tiers
 
 - **10 Subfields (CCF 7th Ed.)**: `SYS` · `NET` · `SEC` · `SEPL` · `DBDM` · `THEORY` · `GM` · `AI` · `HCI` · `CROSS`.
-- **6 Tiers (`data/cs_venues_db.json`, 272 venues)**: `Tier 0` (arXiv/Workshops/Findings) → `Tier ZH` (中文 CCF T1–T3) → `Tier C` (CCF-C/SCI Q3–Q4/EI) → `Tier B` (CCF-B/CORE A/CAS Q1–Q2) → `Tier A` (CCF-A/CORE A*) → `Tier S` (*Nature*/*Science* CS & flagship CCF-A).
+- **6 Tiers (`data/cs_venues_db.json`, 274 venues, verified 2026-12)**: `Tier 0` (arXiv/Workshops/Findings) → `Tier ZH` (中文 CCF 2025 T1–T3) → `Tier C` (CCF-C/SCI Q3–Q4/EI) → `Tier B` (CCF-B/CORE A/CAS Q1–Q2) → `Tier A` (CCF-A/CORE A*) → `Tier S` (*Nature*/*Science* CS & flagship CCF-A).
 - Query anytime: `python scripts/venues.py --recommend --subfield AI --strength medium`.
 
 ---

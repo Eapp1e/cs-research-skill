@@ -19,10 +19,11 @@ Zero external dependencies (Python 3.8+ stdlib only).
 import argparse
 import datetime
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 VALID_SUBFIELDS = {"SYS", "NET", "SEC", "SEPL", "DBDM", "THEORY", "GM", "AI", "HCI", "CROSS"}
 VALID_TIERS = {"S", "A", "B", "C", "ZH", "0"}
@@ -164,18 +165,144 @@ def write_if_missing(path: Path, content: str, force: bool = False) -> bool:
     return True
 
 
+def generate_dissemination_pack(root: Path, minutes: int = 12, force: bool = False) -> Dict[str, object]:
+    """Generate Stage 8 Assertion-Evidence Beamer deck, 3-column Poster layout & timed Oral Talk Script."""
+    state_p = root / "paper_state.json"
+    state = json.loads(state_p.read_text(encoding="utf-8")) if state_p.exists() else {}
+    title = str(state.get("project_title") or root.name)
+    venue = str(state.get("venue_plan", {}).get("primary", {}).get("name") or "Conference")
+    sf = str(state.get("cs_subfield") or "CS")
+    is_zh = str(state.get("language") or "en") == "zh"
+
+    story_txt = (root / "paper_story.md").read_text(encoding="utf-8", errors="replace") if (root / "paper_story.md").exists() else ""
+    claim_m = re.search(r"\*\*One-Sentence Claim\*\*:\s*`([^`]+)`", story_txt)
+    core_claim = claim_m.group(1) if claim_m else f"{title}: [TODO: core assertion takeaway]"
+
+    abs_p = root / "paper" / "sections" / "00_abstract.tex"
+    abs_txt = abs_p.read_text(encoding="utf-8", errors="replace").strip() if abs_p.exists() else ""
+    abs_clean = re.sub(r"\\[a-zA-Z]+\{([^}]*)\}", r"\1", re.sub(r"(?<!\\)%.*", "", abs_txt)).strip()[:320]
+
+    figs = sorted(list((root / "figures" / "out").glob("*.pdf")) + list((root / "figures" / "out").glob("*.png"))) if (root / "figures" / "out").exists() else []
+    main_fig = f"../figures/out/{figs[0].name}" if figs else ""
+
+    slides_dir = root / "slides"
+    slides_dir.mkdir(parents=True, exist_ok=True)
+    total_words = max(350, minutes * 130)
+
+    # 1. Assertion-Evidence Beamer Deck (white clean academic theme, full-sentence takeaway titles)
+    fig_block = (
+        f"  \\centering\n  \\includegraphics[width=0.88\\linewidth,height=0.65\\textheight,keepaspectratio]{{{main_fig}}}\n"
+        if main_fig
+        else "  \\centering\n  \\fbox{\\parbox{0.8\\linewidth}{\\centering\\vspace{2em}[Insert Primary Quantitative Figure / Architecture PDF]\\vspace{2em}}}\n"
+    )
+    beamer_pkg = "\\usepackage{ctex}\n" if is_zh else ""
+    deck_tex = (
+        "% Assertion-Evidence Academic Beamer Deck (clean white theme, 16:9)\n"
+        "\\documentclass[aspectratio=169,11pt]{beamer}\n"
+        "\\usetheme{metropolis}\n"
+        "\\setbeamercolor{background canvas}{bg=white}\n"
+        f"{beamer_pkg}"
+        "\\usepackage{graphicx}\n\\usepackage{booktabs}\n\n"
+        f"\\title{{{title}}}\n"
+        f"\\subtitle{{{venue} ({sf})}}\n"
+        "\\author{[Authors]}\n"
+        "\\date{\\today}\n\n"
+        "\\begin{document}\n"
+        "\\maketitle\n\n"
+        "% Slide 1: Problem & Bottleneck (Assertion Title)\n"
+        "\\begin{frame}{Existing approaches fail under [TODO: Core Bottleneck]}\n"
+        f"  {abs_clean or '[State the concrete limitation + root cause in <=25 words, paired with a motivating visual.]'}\n"
+        "\\end{frame}\n\n"
+        "% Slide 2: Core Insight & Architecture\n"
+        f"\\begin{{frame}}{{{core_claim[:90]}}}\n"
+        "  \\begin{itemize}\n"
+        "    \\item \\textbf{Key Insight}: [TODO: 1-line mechanism delta]\n"
+        "    \\item \\textbf{Architecture}: [TODO: link Draw.io / vector overview diagram]\n"
+        "  \\end{itemize}\n"
+        "\\end{frame}\n\n"
+        "% Slide 3: Headline Quantitative Evidence\n"
+        "\\begin{frame}{Our method outperforms strong baselines on [TODO: Primary Metric]}\n"
+        f"{fig_block}"
+        "\\end{frame}\n\n"
+        "% Slide 4: Ablations & Takeaways\n"
+        "\\begin{frame}{Ablations confirm every module contributes; code is open-source}\n"
+        "  \\begin{itemize}\n"
+        "    \\item \\textbf{Ablation Takeaway}: [TODO: component removal delta]\n"
+        "    \\item \\textbf{Artifact / Code}: [TODO: GitHub URL + QR code]\n"
+        "  \\end{itemize}\n"
+        "\\end{frame}\n"
+        "\\end{document}\n"
+    )
+
+    # 2. NeurIPS Paper2Poster-style Hierarchical 3-Column Poster Layout
+    poster_md = (
+        f"# Academic Poster Layout Spec: {title}\n\n"
+        f"- **Venue**: `{venue}` (`{sf}`) · **Recommended Size**: `A0 Landscape (1189 x 841 mm)` · **Visual Ratio Target**: `>=50% figures/tables, <=300 words total`\n\n"
+        "## Top Takeaway Banner (Full Width)\n"
+        f"- **Headline Assertion**: {core_claim}\n"
+        "- **30-Second Elevator Pitch**: `[1 sentence problem -> 1 sentence mechanism -> 1 headline verified number]`\n\n"
+        "## 3-Column Visual Grid\n"
+        "| Column 1 (Problem & Motivation, 28%) | Column 2 (Method & Architecture, 40%) | Column 3 (Verified Results & Artifact, 32%) |\n"
+        "| :--- | :--- | :--- |\n"
+        f"| - Concrete bottleneck visual<br/>- Root cause in 2 short bullets | - Vector architecture diagram (`figures/out/`)<br/>- Core equation / module triad (Design -> Why -> Gain) | - Primary figure (`{figs[0].name if figs else 'main_plot.pdf'}`)<br/>- Compact 4-row booktabs main table<br/>- QR code to paper & code repo |\n"
+    )
+
+    # 3. Timed Oral Talk Script (130 wpm calibration)
+    w_s1 = int(total_words * 0.20)
+    w_s2 = int(total_words * 0.30)
+    w_s3 = int(total_words * 0.35)
+    w_s4 = total_words - w_s1 - w_s2 - w_s3
+    script_md = (
+        f"# Timed Oral Presentation Script: {title}\n\n"
+        f"- **Target Duration**: `{minutes} min` · **Speaking Pace**: `~130 wpm` · **Word Budget**: `~{total_words} words`\n\n"
+        f"## Slide 1 — Problem & Tension (~{round(minutes * 0.20, 1)} min, ~{w_s1} words)\n"
+        "- Hook with the concrete failure mode; avoid reading background slides verbatim.\n\n"
+        f"## Slide 2 — Core Insight & Method (~{round(minutes * 0.30, 1)} min, ~{w_s2} words)\n"
+        f"- Core assertion: `{core_claim}`\n- Walk through the architecture diagram left-to-right.\n\n"
+        f"## Slide 3 — Main Results & Visual Proof (~{round(minutes * 0.35, 1)} min, ~{w_s3} words)\n"
+        "- Point directly to axes, baseline gap, and statistical significance before switching slides.\n\n"
+        f"## Slide 4 — Ablation, Scope & Closing (~{round(minutes * 0.15, 1)} min, ~{w_s4} words)\n"
+        "- Summarize 1 memorable takeaway + invite questions with QR code visible.\n\n"
+        "## Anticipated Q&A Backup Bullets\n"
+        "- **Q1 (Baseline / Overhead)**: `[Link to exact ablation / latency table]`\n"
+        "- **Q2 (Failure Boundaries)**: `[State honest scope boundary from Limitations]`\n"
+    )
+
+    write_if_missing(slides_dir / "deck.tex", deck_tex, force)
+    write_if_missing(slides_dir / "poster_layout.md", poster_md, force)
+    write_if_missing(slides_dir / "talk_script.md", script_md, force)
+    return {
+        "project": str(root),
+        "minutes": minutes,
+        "word_budget": total_words,
+        "outputs": [str(slides_dir / "deck.tex"), str(slides_dir / "poster_layout.md"), str(slides_dir / "talk_script.md")],
+    }
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Scaffold a subfield-adaptive, persistent CS paper publishing workspace (v2.0).")
+    parser = argparse.ArgumentParser(description="Scaffold a subfield-adaptive CS paper workspace & Stage 8 dissemination assets (v3.0).")
     parser.add_argument("--dir", "-d", type=Path, required=True, help="Target project directory")
-    parser.add_argument("--title", required=True, help="Working paper title")
+    parser.add_argument("--title", default="", help="Working paper title (required unless --disseminate is set)")
     parser.add_argument("--subfield", "-s", default="AI", help="CS subfield (SYS/NET/SEC/SEPL/DBDM/THEORY/GM/AI/HCI/CROSS)")
     parser.add_argument("--tier", "-t", default="A", help="Target venue tier (S/A/B/C/ZH/0)")
-    parser.add_argument("--venue", default="[TODO: Target Venue]", help="Primary target venue name")
+    parser.add_argument("--venue", default="[TODO: Target Venue]", help="Primary target venue name (e.g., NeurIPS, OSDI, TPAMI, CJC)")
+    parser.add_argument("--deadline", default="", help="Optional exact submission deadline YYYY-MM-DD (anchors submission_timeline.md & work_plan.md)")
     parser.add_argument("--archetype", "-a", default="L1", help="Paper archetype (L1-L8)")
     parser.add_argument("--lang", "-l", default="en", choices=["en", "zh"], help="Manuscript language")
     parser.add_argument("--double-blind", action="store_true", default=True, help="Mark venue as double-blind")
+    parser.add_argument("--disseminate", action="store_true", help="Generate Stage 8 Beamer deck, Poster layout & timed Talk Script into slides/")
+    parser.add_argument("--minutes", type=int, default=12, help="Target oral talk length in minutes for --disseminate (default: 12)")
     parser.add_argument("--force", action="store_true", help="Overwrite existing starter files")
     args = parser.parse_args()
+
+    if args.disseminate:
+        res = generate_dissemination_pack(args.dir.resolve(), minutes=args.minutes, force=args.force)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+
+    if not args.title:
+        print("ERROR: --title is required when initializing a workspace.", file=sys.stderr)
+        return 2
 
     sf = args.subfield.upper()
     tr = args.tier.upper()
@@ -190,6 +317,12 @@ def main() -> int:
     if arch not in VALID_ARCHETYPES:
         print(f"ERROR: Invalid archetype '{arch}'. Valid: {sorted(VALID_ARCHETYPES)}", file=sys.stderr)
         return 2
+    if args.deadline.strip():
+        try:
+            datetime.date.fromisoformat(args.deadline.strip())
+        except ValueError as e:
+            print(f"ERROR: Invalid --deadline '{args.deadline}' (expected YYYY-MM-DD): {e}", file=sys.stderr)
+            return 2
 
     root = args.dir.resolve()
     for sd in ("literature", "experiments/results", "figures/out", "paper/sections", "paper/tables", "reviews", "submission", "rebuttal"):
@@ -207,7 +340,12 @@ def main() -> int:
         "paper_archetype": arch,
         "language": "zh" if is_zh else "en",
         "venue_plan": {
-            "primary": {"name": args.venue, "tier": tr, "double_blind": bool(args.double_blind and not is_zh)},
+            "primary": {
+                "name": args.venue,
+                "tier": tr,
+                "double_blind": bool(args.double_blind and not is_zh),
+                "target_deadline": args.deadline.strip() or "[TODO: YYYY-MM-DD]",
+            },
             "stretch": {"name": "[TODO]", "tier": "S" if tr == "A" else tr},
             "backup": {"name": "[TODO]", "tier": "B" if tr in ("S", "A") else "C"},
         },
@@ -251,7 +389,7 @@ def main() -> int:
         "| **S7** | Double-blind scrub, submit & rebuttal | `scripts/rebuttal.py`, `scripts/audit.py --stage S7B` | `submission/`, `rebuttal/rebuttal_matrix.md` | 0 anonymity leaks; 100% concerns addressed | `PENDING` |\n"
         "| **S8** | Camera-ready, artifact check & slides | `scripts/audit.py --stage S8` | `camera_ready/`, `artifact_checklist.md` | 0 secret leaks; repro checklist passed | `PENDING` |\n\n"
         "## 2. Resource, Compute & Timeline Budget\n"
-        "- **Deadline**: `[TODO: YYYY-MM-DD]` · **Compute**: `[TODO: GPUs / hours]` · **Key Dependencies**: `[TODO]`\n\n"
+        f"- **Deadline**: `{args.deadline.strip() or '[TODO: YYYY-MM-DD]'}` (see `submission_timeline.md`) · **Compute**: `[TODO: GPUs / hours]` · **Key Dependencies**: `[TODO]`\n\n"
         "## 3. Risk Register & Fallbacks\n"
         "| Risk | Impact | Mitigation / Fallback |\n"
         "| :--- | :---: | :--- |\n"
@@ -309,12 +447,40 @@ def main() -> int:
         "## 4. Resource Accounting & Statistical Tests\n- Seeds: `>=3`; Metrics: `mean +- std`; Hardware: `[TODO]`\n",
         args.force,
     )
+    write_if_missing(
+        root / "experiments" / "results.tsv",
+        "run_id\tparent_run_id\ttimestamp\thypothesis\tchange_summary\tprimary_metric\tbaseline_delta\tseed_n\tdecision\tnotes\n",
+        args.force,
+    )
 
     write_if_missing(root / "paper" / "main.tex", build_main_tex(args.title, sections, is_zh), args.force)
     write_if_missing(root / "paper" / "refs.bib", "% Verified BibTeX entries (DBLP / Crossref / arXiv / CNKI)\n", args.force)
 
     for fname, _, body in sections:
         write_if_missing(root / "paper" / "sections" / fname, body, args.force)
+
+    # Auto-generate venue-accurate end-to-end submission_timeline.md (S0 -> S8)
+    tl_content = ""
+    if args.venue and not args.venue.startswith("[TODO"):
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parent))
+            import venues as venues_mod
+
+            db_p = Path(__file__).resolve().parent.parent / "data" / "cs_venues_db.json"
+            v_list = venues_mod.load_db(db_p)["venues"] if db_p.exists() else []
+            v_rec = venues_mod.resolve_venue(v_list, args.venue, fallback_lang="zh" if is_zh else "en")
+            tl_lang = "zh" if is_zh else "en"
+            tl_data = venues_mod.build_submission_timeline_data(v_rec, deadline_str=args.deadline.strip(), lang=tl_lang)
+            tl_content = venues_mod.render_submission_timeline_md(tl_data, lang=tl_lang) + "\n"
+        except Exception:
+            tl_content = ""
+    if not tl_content:
+        tl_content = (
+            f"# Submission Timeline & Milestones: {args.title}\n\n"
+            f"Run `python scripts/venues.py --venue <TARGET_VENUE> --timeline --deadline YYYY-MM-DD --out submission_timeline.md` "
+            "to populate exact calendar milestones, portal policies, and zero-desk-reject checklists.\n"
+        )
+    write_if_missing(root / "submission_timeline.md", tl_content, args.force)
 
     print(f"Initialized CS paper workspace at: {root}")
     print(f"  Subfield={sf} | Archetype={arch} | Tier={tr} | Lang={'zh' if is_zh else 'en'} | Sections={len(sections)}")

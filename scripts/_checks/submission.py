@@ -21,9 +21,10 @@ Zero external dependencies (Python 3.8+ stdlib only).
 import argparse
 import json
 import re
+import struct
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 INCLUDEGRAPHICS_RE = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
 GRAPHICSPATH_RE = re.compile(r"\\graphicspath\{\{([^}]+)\}\}")
@@ -41,6 +42,85 @@ SECRET_PATTERNS = [
 ]
 
 PRIVATE_PATH_TEXT_RE = re.compile(r"(?:/Users/[A-Za-z0-9_.-]+|/home/[A-Za-z0-9_.-]+|C:\\Users\\[A-Za-z0-9_.-]+)")
+
+
+PDF_MEDIABOX_RE = re.compile(rb"/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]")
+LATEX_OVERFULL_RE = re.compile(r"Overfull \\hbox \((\d+(?:\.\d+)?)pt too wide\)")
+LATEX_PAGES_RE = re.compile(r"Output written on .+? \((\d+)\s+pages?,")
+
+
+def inspect_latex_compile_logs(paper_dir: Path, max_pages: int = 0) -> Tuple[Optional[int], List[str], List[str]]:
+    """Parse compiled pdflatex/xelatex .log files for margin overflows, undef citations/commands, dup labels & page count."""
+    l_errs: List[str] = []
+    l_warns: List[str] = []
+    compiled_pages: Optional[int] = None
+    for log_fp in sorted(paper_dir.glob("*.log")):
+        txt = log_fp.read_text(encoding="utf-8", errors="replace")
+        if "This is " not in txt and "Output written on" not in txt and "LaTeX" not in txt:
+            continue
+        pm = LATEX_PAGES_RE.search(txt)
+        if pm:
+            compiled_pages = int(pm.group(1))
+            if max_pages > 0 and compiled_pages > max_pages:
+                l_errs.append(f"[PAGE-LIMIT-EXCEEDED] {log_fp.name}: compiled PDF has {compiled_pages} pages (venue limit: {max_pages}).")
+        if "! Undefined control sequence." in txt:
+            l_errs.append(f"[LATEX-UNDEF-CMD] {log_fp.name}: LaTeX compilation reported '! Undefined control sequence'.")
+        undef_cites = re.findall(r"LaTeX Warning: Citation `([^']+)' on page \d+ undefined", txt)
+        if undef_cites:
+            l_errs.append(f"[LATEX-UNDEF-CITE] {log_fp.name}: Undefined citation(s) in compiled log: {sorted(set(undef_cites))[:8]}")
+        dup_lbls = re.findall(r"LaTeX Warning: Label `([^']+)' multiply defined", txt)
+        if dup_lbls:
+            l_warns.append(f"[LATEX-DUP-LABEL] {log_fp.name}: Multiply-defined label(s): {sorted(set(dup_lbls))[:8]}")
+        severe_over = [float(m.group(1)) for m in LATEX_OVERFULL_RE.finditer(txt) if float(m.group(1)) >= 10.0]
+        if severe_over:
+            l_warns.append(
+                f"[LATEX-OVERFULL-HBOX] {log_fp.name}: {len(severe_over)} severe margin overflow(s) >=10pt (max {max(severe_over):.1f}pt too wide)."
+            )
+    return compiled_pages, l_errs, l_warns
+
+
+def inspect_figure_geometry(fig_path: Path) -> Tuple[Optional[Dict[str, object]], List[str]]:
+    """Zero-dependency binary header figure_lint (PNG IHDR/pHYs & PDF /MediaBox without PIL/matplotlib)."""
+    warns: List[str] = []
+    suf = fig_path.suffix.lower()
+    raw = fig_path.read_bytes()
+
+    if suf == ".png" and len(raw) >= 24 and raw[:8] == b"\x89PNG\r\n\x1a\n":
+        w_px, h_px = struct.unpack(">II", raw[16:24])
+        dpi = 0
+        # Scan PNG chunks for pHYs (pixels per meter)
+        pos = 8
+        while pos + 12 <= len(raw):
+            clen = struct.unpack(">I", raw[pos : pos + 4])[0]
+            ctype = raw[pos + 4 : pos + 8]
+            cdata = raw[pos + 8 : pos + 8 + clen]
+            if ctype == b"pHYs" and len(cdata) == 9:
+                ppu_x, ppu_y, unit = struct.unpack(">IIB", cdata)
+                if unit == 1 and ppu_x > 0:
+                    dpi = round(ppu_x * 0.0254)
+                break
+            if ctype == b"IEND":
+                break
+            pos += 12 + clen
+        ratio = round(max(w_px, h_px) / max(1, min(w_px, h_px)), 2)
+        if max(w_px, h_px) < 800 or (dpi > 0 and dpi < 250):
+            warns.append(f"[FIG-LOW-RES] '{fig_path.name}' is {w_px}x{h_px}px (DPI={dpi or 'unspecified'}); target >=300 DPI / >=1000px width for print clarity.")
+        if ratio > 5.0:
+            warns.append(f"[FIG-EXTREME-ASPECT] '{fig_path.name}' has extreme aspect ratio {ratio}:1 ({w_px}x{h_px}px).")
+        return {"format": "png", "width_px": w_px, "height_px": h_px, "dpi": dpi, "aspect": ratio}, warns
+
+    if suf == ".pdf":
+        m = PDF_MEDIABOX_RE.search(raw)
+        if m:
+            x0, y0, x1, y1 = (float(m.group(i)) for i in range(1, 5))
+            w_in = round(abs(x1 - x0) / 72.0, 2)
+            h_in = round(abs(y1 - y0) / 72.0, 2)
+            ratio = round(max(w_in, h_in) / max(0.01, min(w_in, h_in)), 2)
+            if min(w_in, h_in) < 0.8 or ratio > 5.5:
+                warns.append(f"[FIG-EXTREME-ASPECT] '{fig_path.name}' PDF MediaBox is {w_in}x{h_in} in (aspect {ratio}:1); inspect layout geometry.")
+            return {"format": "pdf", "width_in": w_in, "height_in": h_in, "aspect": ratio}, warns
+
+    return None, warns
 
 
 def resolve_image_path(img_spec: str, paper_dir: Path, project_root: Path, gpaths: List[str]) -> Optional[Path]:
@@ -85,6 +165,7 @@ def audit_submission(project_root: Path, double_blind: Optional[bool] = None) ->
         for m in GRAPHICSPATH_RE.finditer(clean):
             gpaths.append(m.group(1).strip())
 
+    figure_geometries: List[Dict[str, object]] = []
     for tf in tex_files:
         raw = tf.read_text(encoding="utf-8", errors="replace")
         for lineno, line in enumerate(raw.splitlines(), 1):
@@ -95,8 +176,13 @@ def audit_submission(project_root: Path, double_blind: Optional[bool] = None) ->
                 resolved = resolve_image_path(img_spec, paper_dir, root, gpaths)
                 if resolved is None:
                     errors.append(f"[MISSING-IMAGE] {tf.name}:{lineno} -> \\includegraphics{{{img_spec}}} not found on disk.")
-                elif resolved.suffix.lower() in (".jpg", ".jpeg"):
-                    warnings.append(f"[JPEG-FIGURE] {tf.name}:{lineno} -> '{resolved.name}' uses JPEG; prefer vector PDF/SVG or lossless PNG for plots.")
+                else:
+                    if resolved.suffix.lower() in (".jpg", ".jpeg"):
+                        warnings.append(f"[JPEG-FIGURE] {tf.name}:{lineno} -> '{resolved.name}' uses JPEG; prefer vector PDF/SVG or lossless PNG for plots.")
+                    geom, g_warns = inspect_figure_geometry(resolved)
+                    if geom:
+                        figure_geometries.append({"file": resolved.name, **geom})
+                    warnings.extend(g_warns)
 
     # Deep double-blind metadata scrub across PDFs, SVGs & refs.bib
     meta_files_scanned = 0
@@ -147,11 +233,19 @@ def audit_submission(project_root: Path, double_blind: Optional[bool] = None) ->
         if "gbt7714" not in low_tex and "gb/t" not in low_tex:
             warnings.append("[ZH-GBT7714] Chinese journal manuscript should specify GB/T 7714 bibliography style.")
 
+    # Optional LaTeX compile-log hygiene check (Overfull \hbox, undef commands/citations, page limit)
+    max_pages = int(state.get("venue_plan", {}).get("primary", {}).get("max_pages") or 0)
+    compiled_pages, log_errs, log_warns = inspect_latex_compile_logs(paper_dir, max_pages=max_pages)
+    errors.extend(log_errs)
+    warnings.extend(log_warns)
+
     return {
         "mode": "submission",
         "subfield": subfield,
         "double_blind_checked": double_blind,
         "images_checked": images_checked,
+        "figure_geometries": figure_geometries,
+        "compiled_pages": compiled_pages,
         "asset_metadata_files_scanned": meta_files_scanned,
         "errors": errors,
         "warnings": warnings,

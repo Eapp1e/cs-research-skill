@@ -1,8 +1,8 @@
-# 01 · Computer Science Venues Atlas (Low → High Prestige)
+# Computer Science Venues & Subfield Blueprints
 
-> **Verification Rule**: CCF published its **7th Edition Recommended International Conference and Journal Catalog** on **2026-03-31** (notable updates include ICLR → CCF-A, IJCAI → CCF-B, EuroSys & NDSS in CCF-A, 14 new journals, 23 new conferences). Because CCF, CORE/ICORE, CAS (中科院分区), and JCR quartiles update periodically and institutions maintain local lists, **always double-check the latest official CFP page limits, templates, and your institution's current认定目录 before submitting**.
+> **Verification Rule (Last Verified: 2026-12-25)**: Aligned with **CCF 7th Edition** (released 2026-03-31: ICLR → CCF-A, TMM & Bioinformatics & HPDC → CCF-A, IJCAI → CCF-B, USENIX ATC transitioned to **ACM SIGOPS ATC** in 2026), **ICORE 2026**, **CCF 《计算领域高质量科技期刊分级目录（2025）》** (T1–T3), and **CAS 2025/2026 Partition & Early Warning List** (`ewl.fenqubiao.com`). Always double-check current-year CFP page limits, SCIE active status, and institutional catalogs before submitting.
 
-Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/cs_venues_db.json)) to filter 272 curated CS venues by subfield, tier (`S,A`), CCF rank, turnaround months, deadline month, double-blind policy, or generate personalized Stretch/Primary/Backup ladders via `--recommend` and `--cascade`.
+Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/cs_venues_db.json)) to filter 274 curated CS venues by subfield, tier (`S,A`), CCF rank, turnaround months, deadline month, double-blind policy, or generate personalized Stretch/Primary/Backup ladders via `--recommend`, `--cascade`, and `--timeline`.
 
 ---
 
@@ -23,11 +23,11 @@ Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/
 
 ### 1) Computer Architecture, Parallel/Distributed & Storage Systems (`SYS`)
 - **Tier S / A (CCF-A / CORE A*)**:
-  - *Conferences*: **SOSP**, **OSDI**, **ISCA**, **MICRO**, **HPCA**, **ASPLOS**, **SC**, **PPoPP**, **FAST**, **DAC**, **EuroSys**, **USENIX ATC** (note: check latest track status), **MLSys** (emerging top AI-Systems).
+  - *Conferences*: **SOSP**, **OSDI**, **ISCA**, **MICRO**, **HPCA**, **ASPLOS**, **SC**, **PPoPP**, **FAST**, **DAC**, **EuroSys**, **ACM SIGOPS ATC** (transitioned from USENIX ATC in 2026, CCF-A), **HPDC** (CCF-A 7th Ed.), **MLSys** (emerging top AI-Systems).
   - *Journals*: **ACM TOCS**, **ACM TOS**, **IEEE TC**, **IEEE TPDS**, **IEEE TCAD**, **ACM TACO**.
 - **Tier B (CCF-B / CORE A / CAS Q1–Q2)**:
-  - *Conferences*: **SoCC**, **SPAA**, **PODC**, **FPGA**, **CGO**, **DATE**, **Hot Chips**, **CLUSTER**, **ICCD**, **ICCAD**, **ICDCS**, **IPDPS**, **HPDC**, **ICS**, **PACT**, **VEE**, **MSST**, **SYSTOR**, **RTSS**, **SIGMETRICS**.
-  - *Journals*: **JPDC**, **IEEE Trans. Cloud Computing (TCC)**, **FGCS**, **ACM TACO**, **Microprocessors and Microsystems**, **IEEE TVLSI**, **ACM TECS**, **ParCo**.
+  - *Conferences*: **SoCC**, **SPAA**, **PODC**, **FPGA**, **CGO**, **DATE**, **Hot Chips**, **CLUSTER**, **ICCD**, **ICCAD**, **ICDCS**, **IPDPS**, **ICS**, **PACT**, **VEE**, **MSST**, **SYSTOR**, **RTSS**, **SIGMETRICS**.
+  - *Journals*: **JPDC**, **IEEE Trans. Cloud Computing (TCC)**, **FGCS**, **IEEE TVLSI**, **ACM TECS**, **ParCo**.
 - **Tier C (CCF-C / CORE B–C / SCI Q3–Q4)**:
   - *Conferences*: **ICPP**, **Euro-Par**, **CCGrid**, **CF**, **ISLPED**, **NAS**, **NPC**, **ICA3PP**, **HPCC**, **ICPADS**.
   - *Journals*: **Journal of Supercomputing**, **Cluster Computing**, **Concurrency and Computation (CCPE)**, **JSA**, **Design Automation for Embedded Systems**.
@@ -52,7 +52,7 @@ Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/
   - *Journals*: **ACM TOPS**, **Computers & Security**, **Designs, Codes and Cryptography**, **JCS**.
 - **Tier C (CCF-C / CORE B–C / SCI Q3–Q4)**:
   - *Conferences*: **ASIACCS**, **ACNS**, **DIMVA**, **SEC (IFIP)**, **TrustCom**, **ICICS**, **SecureComm**, **CNS**, **SACMAT**, **FC**.
-  - *Journals*: **IET Information Security**, **Cybersecurity**, **Journal of Information Security and Applications (JISA)**, **Security and Communication Networks**.
+  - *Journals*: **IET Information Security**, **Cybersecurity** (SpringerOpen, CCF-2025 T1), **Journal of Information Security and Applications (JISA)**. *(Note: avoid SCIE-delisted former Hindawi titles such as Security and Communication Networks.)*
 
 ### 4) Software Engineering, System Software & Programming Languages (`SEPL`)
 - **Tier S / A (CCF-A / CORE A*)**:
@@ -90,13 +90,13 @@ Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/
 ### 7) Computer Graphics, Visualization & Multimedia (`GM`)
 - **Tier S / A (CCF-A / CORE A*)**:
   - *Conferences*: **ACM SIGGRAPH**, **SIGGRAPH Asia**, **IEEE VIS**, **IEEE VR**, **ACM MM**.
-  - *Journals*: **ACM TOG**, **IEEE TIP**, **IEEE TVCG**.
+  - *Journals*: **ACM TOG**, **IEEE TIP**, **IEEE TVCG**, **IEEE TMM** (upgraded to CCF-A in 2026 7th Ed., CAS Q1 Top).
 - **Tier B (CCF-B / CORE A / CAS Q1–Q2)**:
   - *Conferences*: **Eurographics**, **SGP**, **PG**, **I3D**, **SCA**, **HPG**, **ICMR**, **ICME**, **ISMAR**, **EuroVis**, **PacificVis**, **DCC**.
-  - *Journals*: **IEEE TMM** (CAS Q1 Top), **IEEE TCSVT** (CAS Q1 Top), **ACM TOMM**, **CGF**, **CAD**, **CAGD**, **TVC**, **SIIMS**, **Signal Processing: Image Communication**.
+  - *Journals*: **IEEE TCSVT** (CAS Q1 Top), **ACM TOMM**, **CGF**, **CAD**, **CAGD**, **TVC**, **SIIMS**, **Signal Processing: Image Communication**.
 - **Tier C (CCF-C / CORE B–C / SCI Q3–Q4)**:
   - *Conferences*: **ICIP**, **MMM**, **CGI**, **GMP**, **SMI**, **CASA**, **VRST**, **PCM**, **VCIP**.
-  - *Journals*: **The Visual Computer**, **Computers & Graphics**, **Multimedia Tools and Applications (MTAP)**, **Multimedia Systems**, **Journal of Visual Communication and Image Representation (JVCI)**.
+  - *Journals*: **The Visual Computer**, **Computers & Graphics**, **Multimedia Systems** (active Springer SCIE + CCF-C), **Journal of Visual Communication and Image Representation (JVCI)**. *(Warning: Multimedia Tools and Applications / MTAP was delisted from SCIE in Oct 2024 after CAS Paper-Mill warning—avoid.)*
 
 ### 8) Artificial Intelligence, ML, CV, NLP & Robotics (`AI`)
 - **Tier S (Ultra-Flagship)**:
@@ -132,23 +132,18 @@ Use `python scripts/venues.py` (backed by [`../data/cs_venues_db.json`](../data/
 
 ---
 
-## 3. Tier ZH — Chinese Domestic CS Journals (CCF 中文科技期刊目录)
+## 3. Tier ZH — Chinese Domestic CS Journals (CCF 《计算领域高质量科技期刊分级目录（2025）》)
 
-For Chinese-language manuscripts (硕博毕业、国内基金项目、中文核心成果):
+For Chinese-language manuscripts (硕博毕业、国内基金项目、中文核心成果；以下严格对齐 CCF 2025 版分级目录):
 
-- **T1 (CCF 中文 A 类 / 计算领域高质量期刊 T1 — Top Domestic)**:
-  - **《计算机学报》** (Chinese Journal of Computers)
-  - **《软件学报》** (Journal of Software)
-  - **《计算机研究与发展》** (Journal of Computer Research and Development)
-  - **《中国科学：信息科学》** (Scientia Sinica Informationis)
-  - **《自动化学报》** (Acta Automatica Sinica)
-  - **《电子学报》** (Acta Electronica Sinica)
-  - **《计算机辅助设计与图形学学报》** (Journal of Computer-Aided Design & Computer Graphics)
-  - **《模式识别与人工智能》** / **《信息安全学报》** / **《通信学报》** / **《中国图象图形学报》**
-- **T2 (CCF 中文 B 类 / T2 — Strong Domestic Core)**:
-  - **《中文信息学报》**、**《智能系统学报》**、**《网络与信息安全学报》**、**《计算机科学》**、**《小型微型计算机系统》**、**《电子与信息学报》**、**《系统工程理论与实践》**、**《数据采集与处理》**、**《国防科技大学学报》**、**《清华大学学报（自然科学版）》**、**《北京航空航天大学学报》**等重点高校学报。
-- **T3 (CCF 中文 C 类 / 北大中文核心 / CSCD 入门与工程应用)**:
-  - **《计算机工程与应用》**、**《计算机应用》**、**《计算机应用研究》**、**《计算机工程》**、**《计算机工程与设计》**、**《计算机仿真》**、**《现代电子技术》**等。
+- **T1 (最顶级中文/国内期刊 — 2025 目录共 19 本)**:
+  - **《计算机学报》** (CJC) · **《软件学报》** (JOS) · **《计算机研究与发展》** (JCRD) · **《中国科学：信息科学》** (SSI-ZH) · **《自动化学报》** (AAS-ZH) · **《电子学报》** (AES-ZH) · **《计算机辅助设计与图形学学报》** (JCAD) · **《通信学报》** (JOC-ZH) · **《中文信息学报》** (JCIP-ZH) · **《电子与信息学报》** (JEIT-ZH，2025 新晋 T1)，以及英文刊 *JCST*、*FCS*、*SCIS*、*Big Data Mining and Analytics*、*Cybersecurity* 等。
+- **T2 (非常优秀中文核心 — 2025 目录共 22 本)**:
+  - **《模式识别与人工智能》**、**《信息安全学报》**、**《中国图象图形学报》**、**《网络与信息安全学报》**、**《密码学报》**、**《计算机科学与探索》**、**《计算机科学》**、**《小型微型计算机系统》**、**《计算机工程与应用》**、**《计算机应用》**、**《计算机工程》**、**《计算机系统应用》**（2025 晋升 T2）等。
+- **T3 (优秀中文核心与工程应用 — 2025 目录共 27 本)**:
+  - **《计算机应用研究》**、**《计算机仿真》**、**《智能系统学报》**、**《数据采集与处理》**、**《集成电路与嵌入式系统》**等。
+
+> **2026 国际期刊预警与剔除避坑提示**：投稿 Tier C / OA 期刊前务必核查中科院官方预警查询平台（`https://ewl.fenqubiao.com`）与 Clarivate Web of Science Master Journal List（如 2025–2026 周期预警的 *Computers & Electrical Engineering*、*Scalable Computing*、*Wireless Personal Communications*，以及已被 SCIE 剔除的 *MTAP*、*Security and Communication Networks*；*IEEE Access* 已移出预警但大类为中科院 4 区，需核对本单位认定）。
 
 > **Chinese Journal Formatting Essentials**: Always check GB/T 7714-2015 reference style (顺序编码制 `[1]` with `[J]`/`[C]`/`[EB/OL]` document type codes), bilingual Title + Abstract + Keywords (300–500 中文字符 + 对应英文摘要), bilingual figure/table captions (双语图表题), SimSun + Times New Roman typography, and author biographies + funding numbers (`基金项目：国家自然科学基金...`).
 
@@ -178,7 +173,7 @@ For Chinese-language manuscripts (硕博毕业、国内基金项目、中文核�
 
 ---
 
-# 02 · CS Subfield Paradigms & 8 Paper Archetypes
+## Part B · CS Subfield Paradigms & 8 Paper Archetypes
 
 Different CS subfields and paper archetypes have **incompatible review criteria**. Never force a Systems paper into an ML template, or a Theory paper into an empirical ablation mold. Identify **(A) CS Subfield** and **(B) Paper Archetype (`L1–L8`)** before drafting.
 
@@ -257,3 +252,38 @@ Distilled from top-venue award papers and Oral corpora (Best-Paper-Writing-Skill
 ### 10) Interdisciplinary & Chinese CS Journals (`CROSS` / `Tier ZH`)
 - **Nature/Science CS Sub-journals (NMI / NCS / NC)**: Start with *broad scientific problem* (accessible to non-CS scientists!), **Results before Methods** (typical Nature order: Abstract → Introduction → Results → Discussion → Methods), ultra-polished multi-panel vector figures, external/independent validation cohort, full Data & Code Availability statements (Zenodo DOI).
 - **Chinese T1–T3 Journals (`Tier ZH`)**: Structured Chinese Abstract (目的/问题—方法—结果—结论, 300–500字) + matched English Abstract, comprehensive domestic + international literature review, explicit algorithmic complexity & theorem proofs (heavily valued by《计算机学报》《软件学报》), GB/T 7714 references, bilingual figure/table titles, clear engineering/national-need significance without empty slogans.
+
+---
+
+## Part C · Real-World Submission Lifecycles, Portals & Zero-Desk-Reject Playbook
+
+Use `python scripts/venues.py --venue <NAME> --timeline [--deadline YYYY-MM-DD] [--lang zh|en]` to generate an exact venue-calibrated end-to-end roadmap (`S0 → S8`) for any of the 274 curated venues (or custom outlets). Always **live-verify the current year's official CFP page** first when web access is available so exact calendar dates, page limits, and policy changes are 100% current.
+
+### 1. The 9 Real-World CS Submission Archetypes & Portals
+| Archetype | Representative Venues | Primary Portal | Distinct Real-World Mechanics |
+| :--- | :--- | :--- | :--- |
+| **ML / AI OpenReview** | NeurIPS, ICLR, ICML, COLM, CoRL, MLSys | OpenReview | 1–2 wk non-institutional profile vetting; mandatory co-author reviewer pool; hard Abstract DDL (`T-7d`) freezing authors; separate Supp DDL; Checklist / Impact Statement. |
+| **CV / AAAI / MM** | CVPR, ICCV, ECCV, AAAI, IJCAI, ACM MM | OpenReview / CMT3 | Hard Paper Registration & author lock (`T-7d`); AAAI Phase-1 (~30–40% fast cut); CVPR/ICCV strict 1-page PDF rebuttal; Supp video/code cap; zero media hype during review. |
+| **ACL Rolling Review (ARR)** | ACL, EMNLP, NAACL, EACL, Findings | OpenReview (ARR) | Strict **Anonymity Period** check (`T-35d`); mandatory **Limitations** section (missing = desk-reject); Responsible NLP Checklist; manual **Venue Commitment DDL** after Meta-Review (+1p camera-ready + `aclpubcheck`). |
+| **SYS / SEC / NET / SE / DB** | OSDI, SOSP, IEEE S&P, CCS, USENIX Sec, ICSE, SIGMOD, VLDB, CHI | HotCRP / PCS | Multi-cycle/monthly deadlines (VLDB 1st of month, SIGMOD 4/yr, SEC/ICSE 2/yr); strict 2–5 yr PC COI; R1 early reject; **48–72h short rebuttal**; **Major Revision & Shepherding**; **Artifact Evaluation (AE)** & ACM TAPS / IEEE PDF eXpress. |
+| **Theory (TCS)** | STOC, FOCS, SODA, LICS, CAV | HotCRP / EasyChair | Often **US Eastern Time (ET)** rather than AoE; usually **NO rebuttal** (10p extended abstract + 100% self-contained full proof appendix); alphabetical author order in camera-ready. |
+| **IEEE / ACM / Archival Journals** | TPAMI, TSE, TIFS, TKDE, TPDS, TON, TOG, TMLR | IEEE Author Portal / ScholarOne / OpenReview | Rolling submission; mandatory **Cover Letter** (≥30% delta if conference extension); ORCID + Bios/Photos; multi-round **Major/Minor R&R** (`Response Letter` + `latexdiff` + clean PDF); IEEE overlength fees; Early Access → 48–72h Galley Proofs. |
+| **Nature / Science CS** | NMI, NCS, NatComm, SciRob, Nature, Science | Snapp / Science MC | **60–75% full-time Editorial Triage** (Cover Letter is decisive); Results-before-Methods; **Source Data** per figure; **Reporting Summary**; **Acceptance in Principle (AIP)** + Zenodo DOI + **Press Embargo**. |
+| **Chinese Core Journals (`Tier ZH`)** | 《计算机学报》《软件学报》《计算机研究与发展》等 | 期刊官方采编系统（防钓鱼域名！） | GB/T 7714-2015 + 双语图表题 + 中图分类号 + 查重预检（<10%–12%）+ 单位保密审查证明 → 初审/审稿费 → 2–4 月外审 → 退修（《修改说明》+标红稿）→ 正式录用函 → 版权/版面费/清样 → CNKI 网络首发（DOI）→ 见刊。 |
+| **arXiv & Workshops (`Tier 0`)** | arXiv `cs.*`, Top-Conf Workshops | arXiv / OpenReview | arXiv: Endorsement (`T-14d`), strip private `%` comments, include `.bbl`, 14:00 ET cutoff; Workshops: verify **Non-Archival** status to preserve future main-conference submission rights. |
+
+### 2. Timezone & Top 12 Real-World Desk-Reject Killers
+- **Timezone Cheat-Sheet**: `AoE 23:59 (UTC-12)` = **Beijing Time (`UTC+8`) next day `19:59`** (always upload ≥6 hours early!). Note that STOC/FOCS often use US Eastern Time (`ET`), CVPR/ICCV sometimes use `PST/UTC`, and arXiv daily cutoff is `14:00 ET` (Mon–Fri).
+- **Top 12 Real-World Desk-Reject Killers (Check Every Single One!)**:
+  1. Missing the **Abstract / Paper Registration DDL** (`T-7d`) or attempting unauthorized author changes after lock.
+  2. Unverified **OpenReview profile** (takes 1–2 weeks for non-institutional email) or missing mandatory co-author reviewer registration.
+  3. Exceeding main-body page limits (`[PAGE-LIMIT-EXCEEDED]`) or tampering with official `.sty` margins, line spacing, or font sizes (`\vspace{-10pt}` abuse).
+  4. Omitting mandatory venue sections/checklists (**ACL Limitations**, **NeurIPS/AAAI Checklist**, **SEC Threat Model/Ethics**).
+  5. Double-blind identity leaks: author names, institutional URLs, self-identifying phrasing (*"our previous work"*), embedded PDF `/Author` metadata, or `.git` commit authors in supplementary ZIPs.
+  6. Violating **ACL/ARR Anonymity Period** or CVPR/AAAI social-media publicity bans during review.
+  7. Incomplete or inaccurate **COI (Conflict of Interest)** declarations on HotCRP / OpenReview.
+  8. Forgetting the manual **ARR Venue Commitment DDL** after receiving Meta-Review.
+  9. Dual submission (submitting identical/overlapping manuscripts concurrently) or extending a conference paper to a journal with `<30%` new technical content / undisclosed overlap.
+  10. High plagiarism / self-plagiarism similarity (CrossCheck / CNKI >15%) or citing **retracted papers** (`[RETRACTED-PAPER]`).
+  11. Uploading corrupted/unembedded fonts or broken links (forgetting `Approve & Submit` on ScholarOne, missing `.bbl` on arXiv, failing ACM TAPS / IEEE PDF eXpress / `aclpubcheck`).
+  12. Chinese journals: falling for search-ad phishing submission sites, missing `审稿费` notice, missing `保密审查证明`, or attempting to add/reorder authors after acceptance.

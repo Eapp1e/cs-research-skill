@@ -1,4 +1,4 @@
-# 04 · Stage 3–4: Experiments, Integrity Audit & Publication Figures
+# Experiments, Statistical Rigor & Publication Figures
 
 > Experimental design, multi-seed statistical testing, 4-layer integrity audit, and publication-grade CS figure workflows.
 
@@ -76,3 +76,22 @@ After running `figures/plot_*.py`:
 Every figure/table caption must pass the **30-Second Skim Test**:
 `[Bold Takeaway Title]. [What is plotted / exact metric & dataset & error-bar definition (mean ± SD over n=5 seeds)]. [Key quantitative comparison highlighting why our method wins].`
 For Chinese Tier ZH journals, provide matched bilingual captions (中文图题 + English Fig. caption).
+
+---
+
+## 4. Agentic Tree-Search & Two-Loop Experiment Ledger (`experiments/results.tsv`)
+
+Combine tree-structured exploration with two-loop discipline so failed branches never pollute the codebase:
+- **Inner Loop (Tree-Search Trials)**: Branch from a known `parent_run_id` → formulate 1 falsifiable hypothesis → apply 1 isolated code/config change → evaluate on the locked benchmark & budget → append 1 row to `experiments/results.tsv` (`run_id`, `parent_run_id`, `timestamp`, `hypothesis`, `change_summary`, `primary_metric`, `baseline_delta`, `seed_n`, `decision` = `KEEP | REVERT | PRUNE | ABLATION`, `notes`). Revert/prune dead branches immediately without wasting compute.
+- **Outer Loop (Cross-Run Reflection & Pivot)**: Every 3–5 inner runs, compare sibling branches in the tree, diagnose *why* gains appeared or stalled, expand the highest-leverage branch with ablations, and run `scripts/stats.py --delta --md-out` (multi-seed CI + paired Wilcoxon/permutation + Holm–Bonferroni multiple-comparison adjustment) before writing tables.
+
+---
+
+## 5. Five-Role Academic Illustration Pipeline & Editable Architecture Diagrams
+
+For **Class 1 Architecture / Pipeline Overview** figures and multi-panel plots, run a structured 5-role visual loop:
+1. **Retriever**: Reference 1–2 top-venue figures from the same subfield to anchor visual density and conventions.
+2. **Planner**: Draft a text-first spatial blueprint (boxes, left-to-right or top-to-bottom dataflow, explicit tensor/message shapes like `[B, H, L, d]`).
+3. **Stylist**: Lock max 3–4 semantic colors (Okabe-Ito palette), consistent stroke widths, and legible typography (7–9 pt at final column width).
+4. **Visualizer**: Prefer editable **Draw.io (`.drawio` XML)**, clean **SVG**, or **TikZ** for architecture diagrams (and `scripts/figures.py` for quantitative plots), exporting final vector **PDF** + 300–600 DPI PNG.
+5. **Critic (Visual + Binary QA)**: Inspect the rendered PNG visually AND pass `scripts/_checks/submission.py`'s zero-dependency binary PNG `IHDR`/`pHYs` & PDF `/MediaBox` geometry linter before embedding into LaTeX.

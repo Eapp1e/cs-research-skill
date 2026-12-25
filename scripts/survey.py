@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-CS Broad & Deep Paper Survey Engine (v1.1).
+CS Broad & Deep Paper Survey Engine (v2.0).
 
 Given a Computer Science research direction or topic, performs auditable, zero-hallucination:
-  1. Broad Multi-Source Harvest: OpenAlex (Seminal Cited + Recent SOTA + Relevance),
-     arXiv (CS category-scoped bleeding-edge preprints), and Crossref (published IEEE/ACM/Springer/Elsevier).
+  1. Parallel Multi-Source Harvest (`ThreadPoolExecutor`, polite retry/backoff + source health telemetry):
+     OpenAlex (Seminal Cited + Recent SOTA + Relevance), arXiv (10-subfield `cs.*` scoping), and Crossref.
   2. PRISMA Deduplication & Topical Screening (NFKC ligature/HTML normalization + inverted-index abstract reconstruction).
-  3. 272-Venue CS Prestige Auto-Tagging (maps venues against data/cs_venues_db.json for Tier S/A/B/C/ZH/0 & CCF rank).
+  3. 274-Venue CS Prestige Auto-Tagging (maps venues against data/cs_venues_db.json for Tier S/A/B/C/ZH/0 & CCF rank).
   4. 2-Hop Citation Snowballing (`--snowball`): backward co-cited classics + forward recent follow-ups via OpenAlex.
-  5. High-Signal MECE Paradigm Clustering & Balanced Top-K Deep Dossier Selection (Surveys + Seminal Pillars + Frontier SOTA).
+  5. High-Signal MECE Paradigm Clustering, Quality Diagnostics & Balanced Top-K Deep Dossier Selection.
   6. Automatic Artifact Generation:
      - `deep_survey_report.md`  (Comprehensive Broad + Deep Markdown Report, ZH or EN)
-     - `survey_corpus.json`     (Machine-readable PRISMA stats + full deduplicated corpus)
+     - `survey_corpus.json`     (Machine-readable PRISMA stats + quality metrics + full deduplicated corpus)
      - `survey_refs.bib`        (Clean deduplicated BibTeX ready for LaTeX)
      - `evidence_ledger.json`   (L1/L2-verified ledger synced cleanly with existing entries)
 
@@ -20,21 +20,25 @@ Zero external dependencies (Python 3.8+ stdlib only).
 """
 
 import argparse
+import concurrent.futures
 import datetime
 import html
 import json
 import math
+import os
 import re
 import sys
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-UA = "CSResearchSkillSurvey/0.1.0 (https://github.com/Eapp1e/cs-research-skill)"
+UA = "CSResearchSkillSurvey/2.0 (https://github.com/Eapp1e/cs-research-skill)"
 
 PREPRINT_REPO_KEYWORDS = (
     "arxiv", "corr", "biorxiv", "medrxiv", "chemrxiv", "techrxiv", "engrxiv",
@@ -130,6 +134,40 @@ VENUE_ALIAS_MAP: List[Tuple[str, str]] = [
     ("communications surveys", "ComST"),
     ("journal of machine learning research", "JMLR"),
     ("transactions on machine learning research", "TMLR"),
+    ("machine learning and systems", "MLSys"),
+    ("conference on robot learning", "CoRL"),
+    ("robotics: science and systems", "RSS"),
+    ("robotics and automation", "ICRA"),
+    ("intelligent robots and systems", "IROS"),
+    ("artificial intelligence and statistics", "AISTATS"),
+    ("uncertainty in artificial intelligence", "UAI"),
+    ("web search and data mining", "WSDM"),
+    ("information and knowledge management", "CIKM"),
+    ("international conference on data mining", "ICDM"),
+    ("emerging networking experiments and technologies", "CoNEXT"),
+    ("mobile computing and networking", "MobiCom"),
+    ("mobile systems, applications, and services", "MobiSys"),
+    ("internet measurement conference", "IMC"),
+    ("annual computer security applications conference", "ACSAC"),
+    ("research in attacks, intrusions and defenses", "RAID"),
+    ("object-oriented programming, systems, languages, and applications", "OOPSLA"),
+    ("computer aided verification", "CAV"),
+    ("logic in computer science", "LICS"),
+    ("ieee visualization", "IEEE-VIS"),
+    ("acm international conference on multimedia", "ACM-MM"),
+    ("neural networks and learning systems", "TNNLS"),
+    ("transactions on multimedia", "TMM"),
+    ("multimedia systems", "MMSJ"),
+    ("annual technical conference", "ATC"),
+    ("high-performance parallel and distributed computing", "HPDC"),
+    ("circuits and systems for video technology", "TCSVT"),
+    ("internet of things journal", "IoTJ"),
+    ("empirical software engineering", "EMSE"),
+    ("journal of systems and software", "JSS"),
+    ("pattern recognition", "PR"),
+    ("knowledge-based systems", "KBS"),
+    ("expert systems with applications", "ESWA"),
+    ("ieee access", "IEEEAccess"),
 ]
 
 STOPWORDS = {
@@ -190,15 +228,17 @@ STOPWORDS = {
 }
 
 BENCHMARK_SIGNALS = [
-    "MMLU", "GSM8K", "HumanEval", "MBPP", "SWE-bench", "LongBench", "RULER", "Needle-in-a-Haystack",
-    "ShareGPT", "ImageNet", "CIFAR", "COCO", "MS MARCO", "BEIR", "TPC-H", "TPC-C", "YCSB", "LDBC",
-    "SPEC", "DaCapo", "WikiText", "PG-19", "C4", "AlpacaEval", "MT-Bench", "TruthfulQA", "AdvBench",
-    "HarmBench", "AgentDojo", "InjecAgent", "MATH", "AIME", "LiveCodeBench", "BIG-Bench", "SQuAD",
+    "MMLU", "GSM8K", "HumanEval", "HumanEval+", "MBPP", "SWE-bench", "LongBench", "RULER", "Needle-in-a-Haystack",
+    "ShareGPT", "ImageNet", "CIFAR", "COCO", "KITTI", "ScanNet", "MS MARCO", "BEIR", "TPC-H", "TPC-C", "YCSB",
+    "LDBC", "SPEC", "SpecCPU", "DaCapo", "WikiText", "PG-19", "C4", "AlpacaEval", "MT-Bench", "TruthfulQA",
+    "AdvBench", "HarmBench", "AgentDojo", "InjecAgent", "WebArena", "OSWorld", "BFCL", "CyberSecEval",
+    "Defects4J", "LiveBench", "LiveCodeBench", "MATH", "AIME", "BIG-Bench", "SQuAD", "CloudLab", "NS-3", "Mininet",
 ]
 
 METRIC_SIGNALS = [
-    "P99", "P95", "throughput", "latency", "TTFT", "TPOT", "VRAM", "memory", "FLOPs", "perplexity",
-    "accuracy", "F1", "ROUGE", "BLEU", "NDCG", "MRR", "AUC", "FPR", "TPR", "ASR", "pass@1", "PSNR",
+    "P99", "P95", "tail latency", "throughput", "latency", "TTFT", "TPOT", "QPS", "IOPS", "bandwidth",
+    "VRAM", "memory", "FLOPs", "energy", "perplexity", "accuracy", "exact match", "F1", "ROUGE", "BLEU",
+    "NDCG", "MRR", "Recall@K", "AUC", "EER", "FPR", "TPR", "ASR", "pass@1", "mAP", "IoU", "FID", "PSNR",
     "SSIM", "LPIPS", "speedup", "compression ratio", "tokens/s", "overhead",
 ]
 
@@ -289,20 +329,44 @@ def match_venue_prestige(venue_raw: str, lookup: Dict[str, Dict[str, str]]) -> D
     return {"abbr": v[:28] if v else "Unknown", "tier": "Unranked", "ccf": "None", "core": "N/A", "type": "unknown"}
 
 
-def http_get(url: str, timeout: int = 15) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", errors="replace")
+def http_get(url: str, timeout: int = 15, retries: int = 2) -> str:
+    last_err: Optional[Exception] = None
+    for attempt in range(retries + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+                ra = e.headers.get("Retry-After") if e.headers else None
+                wait = float(ra) if (ra and ra.isdigit()) else (1.2 * (attempt + 1))
+                time.sleep(min(wait, 5.0))
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(0.8 * (attempt + 1))
+                continue
+            raise
+    raise last_err or RuntimeError("http_get failed")
 
 
-def fetch_openalex(query: str, per_page: int = 25, sort: str = "cited_by_count:desc", since_year: int = 0) -> List[Dict[str, Any]]:
+def fetch_openalex(query: str, per_page: int = 25, sort: str = "cited_by_count:desc", since_year: int = 0, raise_on_err: bool = False) -> List[Dict[str, Any]]:
     filt = f"title_and_abstract.search:{query}"
     if since_year > 0:
         filt += f",publication_year:>{since_year - 1}"
-    url = "https://api.openalex.org/works?" + urllib.parse.urlencode({"filter": filt, "per-page": str(min(per_page, 50)), "sort": sort})
+    params: Dict[str, str] = {"filter": filt, "per-page": str(min(per_page, 50)), "sort": sort}
+    oa_key = os.environ.get("OPENALEX_API_KEY", "").strip()
+    if oa_key:
+        params["api_key"] = oa_key
+    url = "https://api.openalex.org/works?" + urllib.parse.urlencode(params)
     try:
         data = json.loads(http_get(url))
     except Exception:
+        if raise_on_err:
+            raise
         return []
     return [_parse_openalex_work(w, source_tag=f"openalex:{sort}") for w in data.get("results", [])]
 
@@ -346,17 +410,26 @@ def _parse_openalex_work(w: Dict[str, Any], source_tag: str = "openalex") -> Dic
         "openalex_id": (w.get("id") or "").split("/")[-1],
         "referenced_works": [rw.split("/")[-1] for rw in (w.get("referenced_works") or [])[:40]],
         "cited_by_api_url": w.get("cited_by_api_url") or "",
+        "is_retracted": bool(w.get("is_retracted", False)) or bool(re.search(r"\bretracted\b", title, re.IGNORECASE)),
         "sources": [source_tag],
     }
 
 
-def fetch_arxiv(query: str, subfield: str = "", max_results: int = 20, sort_by: str = "relevance") -> List[Dict[str, Any]]:
-    terms = [t for t in re.findall(r"[A-Za-z0-9-]+", query) if len(t) >= 2]
-    q_expr = " AND ".join(f"all:{t}" for t in terms[:6]) if terms else f"all:{query}"
+def _build_arxiv_query(query: str, subfield: str = "") -> str:
+    """Build clean stopword-free arXiv search_query (splits hyphens, caps to 4 core terms to prevent 0-hit over-constraining)."""
+    raw_terms = re.findall(r"[A-Za-z0-9]{2,}", query)
+    core = [t for t in raw_terms if t.lower() not in STOPWORDS]
+    chosen = (core or raw_terms)[:4]
+    q_expr = " AND ".join(f"all:{t}" for t in chosen) if chosen else f"all:{query}"
     cats = SUBFIELD_ARXIV_CATS.get(subfield.upper(), [])
     if cats:
         cat_expr = " OR ".join(f"cat:{c}" for c in cats)
         q_expr = f"({q_expr}) AND ({cat_expr})"
+    return q_expr
+
+
+def fetch_arxiv(query: str, subfield: str = "", max_results: int = 20, sort_by: str = "relevance") -> List[Dict[str, Any]]:
+    q_expr = _build_arxiv_query(query, subfield=subfield)
     url = "http://export.arxiv.org/api/query?" + urllib.parse.urlencode(
         {"search_query": q_expr, "start": "0", "max_results": str(min(max_results, 40)), "sortBy": sort_by, "sortOrder": "descending"}
     )
@@ -398,10 +471,16 @@ def fetch_arxiv(query: str, subfield: str = "", max_results: int = 20, sort_by: 
     return out
 
 
-def fetch_crossref(query: str, rows: int = 15) -> List[Dict[str, Any]]:
-    url = "https://api.crossref.org/works?" + urllib.parse.urlencode(
-        {"query.bibliographic": query, "rows": str(min(rows, 30)), "select": "DOI,title,author,published,container-title,is-referenced-by-count,abstract"}
-    )
+def fetch_crossref(query: str, rows: int = 15, sort: str = "") -> List[Dict[str, Any]]:
+    params = {
+        "query.bibliographic": query,
+        "rows": str(min(rows, 30)),
+        "select": "DOI,title,author,published,container-title,is-referenced-by-count,abstract",
+    }
+    if sort:
+        params["sort"] = sort
+        params["order"] = "desc"
+    url = "https://api.crossref.org/works?" + urllib.parse.urlencode(params)
     try:
         data = json.loads(http_get(url))
     except Exception:
@@ -454,6 +533,7 @@ def run_snowballing(seeds: List[Dict[str, Any]], since_year: int, max_per_dir: i
     if not co_cited:
         co_cited = [wid for wid, _ in ref_counts.most_common(min(4, max_per_dir))]
     if co_cited:
+        time.sleep(1.0)
         filt = "openalex_id:" + "|".join(co_cited[:10])
         url = "https://api.openalex.org/works?" + urllib.parse.urlencode({"filter": filt, "per-page": "10"})
         try:
@@ -470,6 +550,7 @@ def run_snowballing(seeds: List[Dict[str, Any]], since_year: int, max_per_dir: i
         c_url = s.get("cited_by_api_url")
         if not c_url:
             continue
+        time.sleep(1.0)
         sep = "&" if "?" in c_url else "?"
         f_url = f"{c_url}{sep}per-page={max(3, max_per_dir // 2)}&sort=cited_by_count:desc"
         try:
@@ -589,7 +670,10 @@ def score_and_enrich(
         denom = max(1, min(len(topic_tokens), 5))
         rel = min(1.0, (title_hits * 1.4 + (any_hits - title_hits) * 0.6) / denom)
 
-        # Keep snowball papers with lower lexical threshold (may use older terminology!), prune unrelated noise
+        # Keep snowball papers with lower lexical threshold (may use older terminology!), prune unrelated noise & retracted papers
+        if p.get("is_retracted") or re.search(r"^\s*retracted\s*[:\-]", t_low):
+            screened_out += 1
+            continue
         is_snow = bool(p.get("snowball_role"))
         min_rel = 0.15 if is_snow else 0.35
         if topic_tokens and rel < min_rel:
@@ -889,7 +973,7 @@ def render_report(
         bar = "█" * min(30, yr_counts[yr])
         lines.append(f"- `{yr}`: {bar} ({yr_counts[yr]})")
     lines.append("")
-    lines.append("### 2.2 期刊/会议含金量梯度分布（自动对齐 272 计算机会刊库）" if is_zh else "### 2.2 Venue Prestige Distribution (Matched Against 272-Venue CS DB)")
+    lines.append("### 2.2 期刊/会议含金量梯度分布（自动对齐 274 计算机会刊库，核验至 2026-12）" if is_zh else "### 2.2 Venue Prestige Distribution (Matched Against 274-Venue CS DB, Verified 2026-12)")
     lines.append("| Tier | Count | Notes |")
     lines.append("| :---: | :---: | :--- |")
     for t in ("S", "A", "B", "C", "ZH", "0", "Unranked"):
@@ -1004,6 +1088,27 @@ def render_report(
     return "\n".join(lines)
 
 
+def _compute_quality_metrics(
+    papers: List[Dict[str, Any]],
+    since_y: int,
+    elapsed_sec: float,
+    api_health: Dict[str, Dict[str, Any]],
+) -> Dict[str, Any]:
+    n = max(1, len(papers))
+    sa = sum(1 for p in papers if p.get("tier") in ("S", "A"))
+    sab = sum(1 for p in papers if p.get("tier") in ("S", "A", "B", "ZH"))
+    recent = sum(1 for p in papers if int(p.get("year") or 0) >= since_y)
+    with_abs = sum(1 for p in papers if len((p.get("abstract") or "").strip()) >= 40)
+    return {
+        "tier_sa_pct": round(100.0 * sa / n, 1) if papers else 0.0,
+        "tier_sab_zh_pct": round(100.0 * sab / n, 1) if papers else 0.0,
+        "recent_frontier_pct": round(100.0 * recent / n, 1) if papers else 0.0,
+        "abstract_coverage_pct": round(100.0 * with_abs / n, 1) if papers else 0.0,
+        "elapsed_sec": round(elapsed_sec, 2),
+        "api_health": api_health,
+    }
+
+
 def run_survey(
     topic: str,
     out_dir: Path,
@@ -1017,6 +1122,7 @@ def run_survey(
     local_json: Optional[Path] = None,
     merge_bib: Optional[Path] = None,
 ) -> Dict[str, object]:
+    t0 = time.monotonic()
     today = datetime.date.today().isoformat()
     cur_year = datetime.date.today().year
     since_y = since_year if since_year > 0 else (cur_year - 2)
@@ -1025,19 +1131,80 @@ def run_survey(
     venue_lookup = load_venue_lookup(db_path)
 
     raw_papers: List[Dict[str, Any]] = []
+    api_health: Dict[str, Dict[str, Any]] = {}
     if local_json:
         raw_papers = json.loads(local_json.read_text(encoding="utf-8"))
+        api_health["local_json"] = {"status": "ok", "count": len(raw_papers)}
     else:
-        # Broad Harvest across OpenAlex (3 passes), arXiv (2 passes), Crossref (1 pass) + optional extra queries
-        raw_papers.extend(fetch_openalex(topic, per_page=max_per_source, sort="cited_by_count:desc"))
-        raw_papers.extend(fetch_openalex(topic, per_page=max_per_source, sort="cited_by_count:desc", since_year=since_y))
-        raw_papers.extend(fetch_openalex(topic, per_page=max_per_source, sort="relevance_score:desc"))
-        raw_papers.extend(fetch_arxiv(topic, subfield=subfield, max_results=max_per_source, sort_by="relevance"))
-        raw_papers.extend(fetch_arxiv(topic, subfield=subfield, max_results=max(8, max_per_source // 2), sort_by="submittedDate"))
-        raw_papers.extend(fetch_crossref(topic, rows=max(10, max_per_source // 2)))
-        for eq in extra_q[:3]:
-            raw_papers.extend(fetch_openalex(eq, per_page=max(10, max_per_source // 2), sort="relevance_score:desc"))
-            raw_papers.extend(fetch_arxiv(eq, subfield=subfield, max_results=max(8, max_per_source // 2), sort_by="relevance"))
+        # Per-host polite parallel lanes: OpenAlex, arXiv, and Crossref run concurrently across hosts,
+        # while sequential spacing within each host avoids burst 429/503 throttling.
+        oa_jobs: List[Tuple[str, Callable[[], List[Dict[str, Any]]]]] = [
+            ("openalex:cited", lambda: fetch_openalex(topic, per_page=max_per_source, sort="cited_by_count:desc", raise_on_err=True)),
+            ("openalex:recent", lambda: fetch_openalex(topic, per_page=max_per_source, sort="cited_by_count:desc", since_year=since_y, raise_on_err=True)),
+            ("openalex:relevance", lambda: fetch_openalex(topic, per_page=max_per_source, sort="relevance_score:desc", raise_on_err=True)),
+        ]
+        ax_jobs: List[Tuple[str, Callable[[], List[Dict[str, Any]]]]] = [
+            ("arxiv:relevance", lambda: fetch_arxiv(topic, subfield=subfield, max_results=max_per_source, sort_by="relevance")),
+            ("arxiv:recent", lambda: fetch_arxiv(topic, subfield=subfield, max_results=max(8, max_per_source // 2), sort_by="submittedDate")),
+        ]
+        cr_jobs: List[Tuple[str, Callable[[], List[Dict[str, Any]]]]] = [
+            ("crossref", lambda: fetch_crossref(topic, rows=max(10, max_per_source // 2))),
+        ]
+        for idx_q, eq in enumerate(extra_q[:3], 1):
+            oa_jobs.append((f"openalex:q{idx_q}", lambda q=eq: fetch_openalex(q, per_page=max(10, max_per_source // 2), sort="relevance_score:desc", raise_on_err=True)))
+            ax_jobs.append((f"arxiv:q{idx_q}", lambda q=eq: fetch_arxiv(q, subfield=subfield, max_results=max(8, max_per_source // 2), sort_by="relevance")))
+
+        def _run_lane(lane_jobs: List[Tuple[str, Callable[[], List[Dict[str, Any]]]]], pause_sec: float) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+            lane_papers: List[Dict[str, Any]] = []
+            lane_health: Dict[str, Dict[str, Any]] = {}
+            consec_429 = 0
+            for i_job, (name, fn) in enumerate(lane_jobs):
+                if consec_429 >= 2:
+                    lane_health[name] = {"status": "rate_limited_skipped", "count": 0, "ms": 0}
+                    continue
+                if i_job > 0 and pause_sec > 0:
+                    time.sleep(pause_sec)
+                st = time.monotonic()
+                try:
+                    batch = fn()
+                    ms = int((time.monotonic() - st) * 1000)
+                    consec_429 = 0
+                    lane_health[name] = {"status": "ok" if batch else "empty", "count": len(batch), "ms": ms}
+                    lane_papers.extend(batch)
+                except urllib.error.HTTPError as e:
+                    ms = int((time.monotonic() - st) * 1000)
+                    if e.code == 429:
+                        consec_429 += 1
+                        lane_health[name] = {"status": "rate_limited:429", "count": 0, "ms": ms}
+                    else:
+                        lane_health[name] = {"status": f"error:HTTP{e.code}", "count": 0, "ms": ms}
+                except Exception as e:
+                    ms = int((time.monotonic() - st) * 1000)
+                    lane_health[name] = {"status": f"error:{type(e).__name__}", "count": 0, "ms": ms}
+            return lane_papers, lane_health
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            futs = [
+                pool.submit(_run_lane, oa_jobs, 1.15),
+                pool.submit(_run_lane, ax_jobs, 0.8),
+                pool.submit(_run_lane, cr_jobs, 0.0),
+            ]
+            for fut in futs:
+                lp, lh = fut.result()
+                raw_papers.extend(lp)
+                api_health.update(lh)
+
+        # Fallback: if OpenAlex returned 0 due to rate-limiting, pull a citation-sorted Crossref pass
+        oa_total = sum(v["count"] for k, v in api_health.items() if k.startswith("openalex:"))
+        if oa_total == 0:
+            st_fb = time.monotonic()
+            fb_batch = fetch_crossref(topic, rows=max(15, max_per_source), sort="is-referenced-by-count")
+            api_health["crossref:cited_fallback"] = {
+                "status": "ok" if fb_batch else "empty",
+                "count": len(fb_batch),
+                "ms": int((time.monotonic() - st_fb) * 1000),
+            }
+            raw_papers.extend(fb_batch)
 
     raw_count = len(raw_papers)
     deduped = deduplicate_and_merge(raw_papers)
@@ -1047,6 +1214,7 @@ def run_survey(
     if snowball and not local_json:
         oa_seeds = sorted([p for p in deduped if p.get("openalex_id")], key=lambda x: -int(x.get("citations") or 0))[:5]
         snow = run_snowballing(oa_seeds, since_year=since_y)
+        api_health["snowball:2hop"] = {"status": "ok" if snow else "empty", "count": len(snow)}
         if snow:
             before_n = len(deduped)
             deduped = deduplicate_and_merge(deduped + snow)
@@ -1066,6 +1234,7 @@ def run_survey(
         "included": len(included),
         "deep_selected": len(deep_papers),
     }
+    quality_metrics = _compute_quality_metrics(included, since_y=since_y, elapsed_sec=time.monotonic() - t0, api_health=api_health)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     report_md = render_report(topic, subfield, extra_q, prisma, included, deep_papers, clusters, lang=lang, today=today)
@@ -1076,7 +1245,20 @@ def run_survey(
 
     report_path.write_text(report_md, encoding="utf-8")
     corpus_path.write_text(
-        json.dumps({"schema_version": "1.0", "topic": topic, "subfield": subfield, "date": today, "prisma": prisma, "papers": included}, indent=2, ensure_ascii=False) + "\n",
+        json.dumps(
+            {
+                "schema_version": "2.0",
+                "topic": topic,
+                "subfield": subfield,
+                "date": today,
+                "prisma": prisma,
+                "quality_metrics": quality_metrics,
+                "papers": included,
+            },
+            indent=2,
+            ensure_ascii=False,
+        )
+        + "\n",
         encoding="utf-8",
     )
     bib_txt = build_bibtex(included)
@@ -1094,6 +1276,7 @@ def run_survey(
         "topic": topic,
         "subfield": subfield,
         "prisma": prisma,
+        "quality_metrics": quality_metrics,
         "top_tiers": dict(Counter(p["tier"] for p in included)),
         "clusters": {k: len(v) for k, v in clusters.items()},
         "outputs": {
@@ -1107,7 +1290,7 @@ def run_survey(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Broad & Deep CS Paper Survey Engine (OpenAlex + arXiv + Crossref + 2-hop Snowballing + 272-Venue CCF Tagging).")
+    parser = argparse.ArgumentParser(description="Broad & Deep CS Paper Survey Engine (OpenAlex + arXiv + Crossref + 2-hop Snowballing + 274-Venue CCF Tagging).")
     parser.add_argument("--topic", "-q", required=True, help="Research direction or topic (EN preferred for global APIs)")
     parser.add_argument("--queries", default="", help="Optional semicolon-separated expansion sub-queries (e.g., 'subq1; subq2')")
     parser.add_argument("--subfield", "-s", default="", help="CS subfield for arXiv category scoping (SYS/NET/SEC/SEPL/DBDM/THEORY/GM/AI/HCI/CROSS)")

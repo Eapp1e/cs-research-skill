@@ -59,14 +59,21 @@ MINDSET_SIGNALS: Dict[str, Tuple[str, List[str], str]] = {
 }
 
 CONCERN_RULES: List[Tuple[str, List[str]]] = [
+    ("data_leakage_contamination", [r"\bcontaminat", r"\bleakage\b", r"\bdata leak", r"\btrain[- ]test overlap", r"数据泄露", r"数据污染"]),
+    ("hyperparam_sensitivity", [r"\bhyperparam", r"\bsensitiv", r"\btuning\b", r"\bmagic number", r"超参", r"敏感性"]),
+    ("missing_std_significance", [r"\bseed\b", r"\bstatist", r"\berror bar", r"\bvariance\b", r"\bp[- ]value", r"\bconfidence interval", r"统计显著", r"方差", r"多种子"]),
+    ("qualitative_error_analysis", [r"\berror analysis", r"\bfailure case", r"\bqualitative", r"\bcase study", r"错误分析", r"失败案例"]),
+    ("scalability_long_context", [r"\bscalab", r"\blarge[- ]scale", r"\blong[- ]context", r"\bmillion\b", r"可扩展", r"大规模"]),
     ("baseline_fairness", [r"\bbaseline", r"\bcompare", r"\bsota\b", r"\bfair", r"基线", r"对比方法"]),
-    ("evidence_gap", [r"\bablation", r"\bdataset", r"\bseed", r"\bstatist", r"\bexperiment", r"\berror analysis", r"消融", r"实验", r"数据集"]),
+    ("evidence_gap", [r"\bablation", r"\bdataset", r"\bexperiment", r"\bmissing result", r"消融", r"实验", r"数据集"]),
     ("novelty_positioning", [r"\bnovel", r"\bincremental", r"\bdiffer(?:ence|s)\b", r"\brelated work", r"\bprior work", r"创新", r"相关工作"]),
-    ("efficiency_cost", [r"\blatency\b", r"\bmemory\b", r"\boverhead\b", r"\bcost\b", r"\bflops\b", r"\bruntime\b", r"\bscalab", r"开销", r"延迟", r"内存"]),
+    ("efficiency_cost", [r"\blatency\b", r"\bmemory\b", r"\boverhead\b", r"\bcost\b", r"\bflops\b", r"\bruntime\b", r"开销", r"延迟", r"内存"]),
     ("theory_proof", [r"\btheorem\b", r"\bproof\b", r"\bbound\b", r"\bassumption", r"\bconverg", r"\bformal", r"定理", r"证明", r"复杂度"]),
     ("ethics_repro", [r"\bthreat model\b", r"\badaptive attack", r"\birb\b", r"\bethic", r"\breproduc", r"\banonym", r"威胁模型", r"伦理", r"复现"]),
-    ("scope_claim", [r"\boverclaim", r"\bgeneraliz", r"\blimitation", r"\bscope\b", r"夸大", r"泛化", r"局限"]),
-    ("writing_clarity", [r"\bunclear\b", r"\btypo", r"\bfigure\b", r"\bnotation\b", r"\bwriting\b", r"\bclarify\b", r"表述", r"符号", r"图不清"]),
+    ("broader_impact_limitations", [r"\blimitation", r"\bbroader impact", r"\bsocietal", r"\bnegative impact", r"局限性", r"社会影响"]),
+    ("scope_claim", [r"\boverclaim", r"\bgeneraliz", r"\bscope\b", r"夸大", r"泛化"]),
+    ("presentation_figures", [r"\bfigure\b", r"\btable\b", r"\bplot\b", r"\blegend\b", r"\bfont\b", r"图不清", r"表格"]),
+    ("writing_clarity", [r"\bunclear\b", r"\btypo", r"\bnotation\b", r"\bwriting\b", r"\bclarify\b", r"表述", r"符号"]),
 ]
 
 DEFENSIVE_REBUTTAL_PATTERNS = [
@@ -81,6 +88,13 @@ DEFENSIVE_REBUTTAL_PATTERNS = [
     r"审稿人误解了",
     r"文中已经明确",
     r"您没有注意到",
+]
+
+VAGUE_PROMISE_PATTERNS = [
+    r"\bwe will (?:add|include|conduct|run) (?:this|these|more|additional) (?:experiments?|ablations?|analysis) in the (?:camera[- ]ready|final version)\b",
+    r"\bwe leave (?:this|it) (?:to|for) future work\b",
+    r"\bcompletely solves?\b",
+    r"将在终稿中补充实验",
 ]
 
 UNRESOLVED_REBUTTAL_RE = re.compile(r"(\[TO\s*RUN[^\]]*\]|\[TODO[^\]]*\]|\[TO\s*VERIFY[^\]]*\]|\bTBD\b)", re.IGNORECASE)
@@ -206,6 +220,17 @@ def build_rebuttal_matrix_md(reviewers: List[Dict[str, object]], shared: Dict[st
             lines.append(f"- **`{ctype}`** raised by {', '.join(cids)} -> Address once concisely in **Global Response**, then cross-reference per reviewer.")
         lines.append("")
 
+    # Two-Audience Rebuttal: Area Chair / Meta-Reviewer Executive Brief
+    harsh_revs = [r["reviewer"] for r in reviewers if r["mindset_id"] == "X4_Harsh_Novelty_Dismissive"]
+    total_c = sum(len(r["concerns"]) for r in reviewers)
+    lines.extend([
+        "## 2B. Area Chair Executive Brief (Two-Audience Strategy)",
+        f"- **Scope**: {len(reviewers)} reviewer(s), {total_c} concrete item(s), {len(shared)} shared cross-reviewer theme(s).",
+        f"- **Score-Lever Priority**: Resolve shared themes first; {'anchor factual differentiation table for AC regarding ' + ', '.join(harsh_revs) if harsh_revs else 'deliver exact requested numbers and manuscript edits cleanly'}.",
+        "- **AC Summary Template**: `We thank all reviewers and the AC. We resolved all shared concerns via (1) [new verified experiment/table], (2) [clarified formulation/proof], and (3) [concrete manuscript revisions highlighted in blue].`",
+        "",
+    ])
+
     lines.append("## 3. Per-Concern Execution Plan")
     for r in reviewers:
         for c in r["concerns"]:
@@ -242,6 +267,11 @@ def audit_rebuttal_draft(
         m = re.search(pat, draft_txt, re.IGNORECASE)
         if m:
             warnings.append(f"[DEFENSIVE-TONE] Avoid blaming/defensive phrase: '{m.group(0)}'.")
+
+    for pat in VAGUE_PROMISE_PATTERNS:
+        m = re.search(pat, draft_txt, re.IGNORECASE)
+        if m:
+            warnings.append(f"[VAGUE-PROMISE] Unsubstantiated deferral/over-promise: '{m.group(0)}' — supply concrete evidence or revised text now.")
 
     char_count = len(draft_txt)
     word_count = len(re.findall(r"[A-Za-z0-9'-]+|[\u4e00-\u9fff]", draft_txt))

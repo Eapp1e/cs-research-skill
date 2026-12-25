@@ -1,4 +1,4 @@
-# 06 · Stage 6: Multi-Gate Integrity Audit & 5-Seat Adversarial Peer Review
+# Multi-Gate Audit, Peer Review, Rebuttal & Camera-Ready
 
 > Unified quality gates, per-stage evaluation rubrics, integrity audits, and multi-seat simulated peer review for Computer Science papers.
 
@@ -29,8 +29,12 @@ If any stage fails its quantitative pass threshold (`blocking_issues > 0`), log 
 Before spending LLM judgment, run the unified gate runner (or invoke the 3 specialized validators individually) and record outputs into `reviews/audit_bundle.md`:
 
 ```bash
-# One-command unified readiness gate (runs prose/refs/anonymity + BibTeX + claim/log/code sync)
+# One-command unified readiness gate (auto-syncs evaluation_log.md & work_plan.md)
 python scripts/audit.py --project . --anonymity
+
+# Full cross-stage dashboard (S1/S2/S5/S6/S7B/S8) or fast S5 prose+formula check:
+python scripts/audit.py --project . --stage ALL
+python scripts/audit.py --project . --stage S5
 
 # Or run specialized tools individually:
 python scripts/_checks/draft.py paper/ --lang auto --anonymity
@@ -39,7 +43,13 @@ python scripts/_checks/bib.py paper/ --bib paper/refs.bib --extract-contexts --o
 python scripts/_checks/claims.py --map claim_evidence_map.md --paper paper/ --results experiments/results/ --code code/
 ```
 
-Any **ERROR-level** finding (leftover `[TODO]`/`\TODO{}`, undefined `\cite{}`, untraced number mismatch, double-blind identity leak) is a **hard submission blocker**.
+Any **ERROR-level** finding (leftover `[TODO]`/`\TODO{}`, undefined `\cite{}`, retracted citation `[RETRACTED-PAPER]`, cited duplicate paper `[CITED-DUP-PAPER]`, unbalanced LaTeX environment `[UNBALANCED-ENV]`, table column mismatch `[TABLE-COL-MISMATCH]`, LaTeX compile-log `[PAGE-LIMIT-EXCEEDED]`/`[LATEX-UNDEF-CMD]`, untraced number/hyperparam mismatch, double-blind identity leak) is a **hard submission blocker**. Warnings also catch `table_lint` defects (`[TABLE-VERTICAL-RULES]`, `[TABLE-NO-BOOKTABS]`, `[TABLE-CAPTION-BELOW]`), `[UNIT-DRIFT]`, `[CITATION-DUMP]`, `[CONCLUSION-BODY-DRIFT]`, `[LATEX-OVERFULL-HBOX]`, and zero-dependency binary PNG/PDF `[FIG-LOW-RES]`/`[FIG-EXTREME-ASPECT]` geometry issues.
+
+> **Fresh-Context / Blind Adversarial Review Rule**: When executing the 5-Seat Panel Review (§4), inspect raw manuscript files, tables, figures, and `experiments/results/` cold—do **NOT** rely on drafting rationale or self-justifications from earlier turns. Grade strictly against the target venue tier bar.
+
+> **Plan-Gated Revision & Redline Tracking (Journal R&R / Rebuttal Revisions)**: Map every `R*.W*` concern to exact edited `.tex` files, highlight revised passages cleanly (`\textcolor{blue}{...}` or `latexdiff old.tex new.tex > diff.tex`), and include an **Area Chair Executive Brief** (generated automatically by `scripts/rebuttal.py --reviews ... --out rebuttal/rebuttal_matrix.md`) targeting both reviewers and the meta-reviewer.
+
+> **Stage 8 Dissemination Engine (`slides/deck.tex` + `poster_layout.md` + `talk_script.md`)**: Run `python scripts/workspace.py --dir . --disseminate --minutes 12` to scaffold an Assertion-Evidence LaTeX Beamer deck (white academic theme, full-sentence takeaway titles, auto-linked paper figures), a 3-column A0 poster spec, and a 130-wpm timed oral talk script.
 
 ---
 
@@ -116,7 +126,7 @@ Run **Review → Structured Fix → Re-Review** up to `MAX_ROUNDS = 3` (pausing 
 
 ---
 
-# 07 · Stage 7–8: Submission, Conditional-Persuasion Rebuttal, Cascade & Post-Publication
+## Part B · Submission, Conditional-Persuasion Rebuttal, Cascade & Post-Publication
 
 Distilled from `HKUSTDial/Supervisor-Skills` (`rebuttal-guidance` $P(Z|X,Y)$), `fcakyon/labrat`, `bahayonghang/academic-writing-skills`, and `microsoft/ResearchStudio (Reel)`.
 

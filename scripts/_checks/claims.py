@@ -176,23 +176,28 @@ def audit_paper_numbers_and_hyperparams(
 
     files = [paper_dir] if paper_dir.is_file() else sorted(list(paper_dir.rglob("*.tex")) + list(paper_dir.rglob("*.md")))
     abstract_nums: List[Tuple[str, float, str]] = []
+    conclusion_nums: List[Tuple[str, float, str]] = []
     body_nums: Set[float] = set()
 
     for fp in files:
         raw = fp.read_text(encoding="utf-8", errors="replace")
         is_tex = fp.suffix.lower() == ".tex"
         is_abs_file = "abstract" in fp.name.lower()
+        is_conc_file = "conclusion" in fp.name.lower()
         in_abs_env = is_abs_file
+        in_conc_env = is_conc_file
         for lineno, line in enumerate(raw.splitlines(), 1):
             code = re.sub(r"(?<!\\)%.*", "", line) if is_tex else line
             if is_tex and "\\begin{abstract}" in code:
                 in_abs_env = True
             if is_tex and "\\end{abstract}" in code:
                 in_abs_env = False
+            if re.search(r"(?:\\section\*?\{(?:Conclusion|结束语|结论)|^##\s+(?:Conclusion|结束语|结论))", code, re.IGNORECASE):
+                in_conc_env = True
             if re.match(r"^\s*\\(?:documentclass|usepackage|geometry|setlength|newcommand|vspace|hspace)", code):
                 continue
 
-            # Extract metric scalars for both log-matching AND Abstract-vs-Body cross-check
+            # Extract metric scalars for log-matching AND Abstract/Conclusion-vs-Body cross-check
             for m in METRIC_NUM_RE.finditer(code):
                 token = m.group(0)
                 has_unit = bool(re.search(r"(\\%|%|ms|GB|MB|FPS|BLEU|mIoU|F1|AUC|x|×)", token))
@@ -203,6 +208,8 @@ def audit_paper_numbers_and_hyperparams(
                 if has_unit or in_table_row:
                     if in_abs_env:
                         abstract_nums.append((token, val, f"{fp.name}:{lineno}"))
+                    elif in_conc_env:
+                        conclusion_nums.append((token, val, f"{fp.name}:{lineno}"))
                     else:
                         body_nums.add(val)
                 if result_pool and (has_unit or in_table_row):
@@ -226,12 +233,18 @@ def audit_paper_numbers_and_hyperparams(
                             f"but repo code/config has {sorted(code_hps[hp_name])}!"
                         )
 
-    # Abstract-vs-Body internal number consistency (catches stale Abstract numbers after table updates!)
+    # Abstract-vs-Body & Conclusion-vs-Body internal number consistency (catches stale summary numbers after table updates!)
     if abstract_nums and body_nums:
         for tok, val, loc in abstract_nums:
             if not number_matches_any(val, body_nums, abs_tol=0.05):
                 warnings.append(
                     f"[ABSTRACT-BODY-DRIFT] {loc} claims '{tok}' in Abstract, but that value does not appear in body/tables!"
+                )
+    if conclusion_nums and body_nums:
+        for tok, val, loc in conclusion_nums:
+            if not number_matches_any(val, body_nums, abs_tol=0.05):
+                warnings.append(
+                    f"[CONCLUSION-BODY-DRIFT] {loc} claims '{tok}' in Conclusion, but that value does not appear in body/tables!"
                 )
     return errors, warnings
 

@@ -1,4 +1,4 @@
-# 05 · Stage 5: Storytelling, Evidence-Locked Drafting, Anti-Defensive & De-AI Craft
+# Storytelling, Anti-Defensive Drafting & 6-Layer De-AI Craft
 
 Distilled from `Master-cai/Research-Paper-Writing-Skills` (Prof. Peng Sida), `gulucaptain/Best-Paper-Writing-Skill` (60 CVPR/ICCV/NeurIPS Award Papers), `Adkid-Zephyr/oral-paper-skill` (883 Oral Papers), `Adkid-Zephyr/anti-defensive-writing-Skill`, `AIScientists-Dev/academic-humanizer`, `Norman-bury/research-writing-skill`, and `jin-s13/ai-research-writing-skill`.
 
@@ -111,3 +111,19 @@ LLMs default to **defensive writing**—apologizing, hedging, narrating failed l
 2. **机械连接词堆砌**：连续段落机械使用「首先……其次……再次……此外……另外……最后……总之……」，改为依靠**内在因果与递进语义**自然衔接，正文优先连续学术段落，避免项目符号列表堆砌。
 3. **翻译腔与冗余虚词**：过度使用「进行了……的分析」「实现了……的提升」「具有重要的理论意义和广阔的应用前景」→ 改为直接动词表达（如「分析了……」「将吞吐量提升 18.4%」）。
 4. **保留原则**：去 AI 化绝不删减实验对象、数据口径、样本量、前置假设、公式符号与结论边界；确保中文术语全篇统一（首次出现可附英文全称与缩写，后文保持一致）。
+
+---
+
+## 6. The Rhetoric Layer & Author Style Calibration
+
+Eliminate "technically complete yet rhetorically flat" drafts using structured section rhetoric + positive style fingerprinting:
+
+1. **Author / Target-Venue Style Calibration (`--calibrate-style`)**:
+   - Before drafting or polishing, run `python scripts/_checks/draft.py <ref_paper_or_dir> --calibrate-style --style-out style_profile.json` on 1–3 of the user's prior papers or target-venue Best Papers.
+   - Match the extracted `sentence_length` (mean & IQR), `active_first_person_we_pct`, `passive_voice_pct`, `top_technical_verbs`, and `section_word_budgets` instead of defaulting to generic LLM rhythm.
+2. **Section-Level Rhetoric Blueprints**:
+   - **Abstract (Selected by Contribution Count)**: *Single core mechanism* → `Context (1s) → Bottleneck (1s) → Key Mechanism (1–2s) → Quantified Headline Evidence (1–2s)`; *Multi-part system/framework* → `Problem (1s) → Root Cause (1s) → Unified Design + 2–3 Modules (2s) → End-to-End & Ablation Gain (1–2s)`.
+   - **Introduction Challenge Chain**: Never state vague limitations (*"existing methods are inefficient"*). Always formulate **`Technical Challenge = Observable Limitation + Underlying Root Cause`**, then connect each challenge 1-to-1 to a design module and a numbered contribution.
+   - **Method Module Triad**: Present every core algorithmic or system component in 3 explicit beats: **(1) Concrete Design** (math/algorithm/architecture) → **(2) Why This Design (Motivation over Naive Alternative)** → **(3) Concrete Technical Advantage** (complexity, invariance, or bottleneck removed).
+   - **Related Work Synthesis-Before-Contrast**: Group by MECE technical paradigm. Open every paragraph with a **thematic synthesis sentence** (never a `[CITATION-DUMP]` where ≥3 sentences start directly with `Author et al.` / `\cite{}`), then contrast our mechanism sharply in the closing sentence.
+3. **LaTeX Table Discipline (`table_lint`)**: Always use `booktabs` (`\toprule / \midrule / \bottomrule`), **zero vertical rules `|`**, place table `\caption` **ABOVE** `\begin{tabular}` (figure captions **BELOW**), and verify column counts via `scripts/_checks/draft.py`.

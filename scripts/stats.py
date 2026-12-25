@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
-Multi-Seed Statistical Rigor & Publication LaTeX Booktabs Table Builder (v1.0).
+Multi-Seed Statistical Rigor & Publication LaTeX/Markdown Table Builder (v2.0).
 
 Eliminates hand-copied table typos and weak single-seed reporting:
   1. Reads raw multi-seed CSV or JSON experiment runs (`method`, `dataset`, `seed`, metrics...).
   2. Computes per-(dataset, method, metric): n, mean, sample SD, median, IQR, 95% bootstrap CI.
   3. Flags `n < 3` seed-insufficiency warnings automatically.
-  4. Computes paired sign-flip permutation p-value + Cliff's delta effect size vs `--ours`.
-  5. Generates publication-grade LaTeX `booktabs` tables (`\\textbf{best}`, `\\underline{second}`,
-     uniform decimal rounding, `mean +- std`, significance markers) directly to `paper/tables/*.tex`.
+  4. Computes paired sign-flip permutation p-value, paired Wilcoxon signed-rank p-value,
+     Holm-Bonferroni multiple-comparison adjusted `p_holm`, and Cliff's delta effect size vs `--ours`.
+  5. Supports `--delta` to report absolute & relative gain vs strongest baseline.
+  6. Exports publication-grade LaTeX `booktabs` (`--tex-out`) and Markdown (`--md-out`) tables.
 
 Zero external dependencies (Python 3.8+ stdlib only).
 """
@@ -112,6 +113,63 @@ def paired_sign_flip_pvalue(xs: Sequence[float], ys: Sequence[float], seed: int 
     return round((extreme + 1) / (trials + 1), 5)
 
 
+def paired_wilcoxon_pvalue(xs: Sequence[float], ys: Sequence[float]) -> Optional[float]:
+    """Two-sided paired Wilcoxon signed-rank test (exact for non-zero n<=12, normal approx for n>12)."""
+    n_raw = min(len(xs), len(ys))
+    diffs = [xs[i] - ys[i] for i in range(n_raw) if abs(xs[i] - ys[i]) > 1e-12]
+    n = len(diffs)
+    if n < 2:
+        return None
+    # Assign average ranks to |diffs|
+    indexed = sorted(enumerate(abs(d) for d in diffs), key=lambda kv: kv[1])
+    ranks = [0.0] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and abs(indexed[j + 1][1] - indexed[i][1]) <= 1e-12:
+            j += 1
+        avg_rank = (i + j + 2) / 2.0
+        for k in range(i, j + 1):
+            ranks[indexed[k][0]] = avg_rank
+        i = j + 1
+
+    w_pos = sum(r for r, d in zip(ranks, diffs) if d > 0)
+    w_tot = sum(ranks)
+    obs_dev = abs(w_pos - w_tot / 2.0)
+
+    if n <= 12:
+        extreme = 0
+        total = 1 << n
+        for signs in itertools.product((0, 1), repeat=n):
+            s_pos = sum(r for r, bit in zip(ranks, signs) if bit)
+            if abs(s_pos - w_tot / 2.0) >= obs_dev - 1e-12:
+                extreme += 1
+        return round(extreme / total, 5)
+
+    mean_w = n * (n + 1) / 4.0
+    var_w = n * (n + 1) * (2 * n + 1) / 24.0
+    if var_w <= 0:
+        return 1.0
+    z = max(0.0, obs_dev - 0.5) / math.sqrt(var_w)
+    return round(min(1.0, math.erfc(z / math.sqrt(2.0))), 5)
+
+
+def holm_bonferroni_adjust(pvals: Sequence[Optional[float]]) -> List[Optional[float]]:
+    """Step-down Holm-Bonferroni family-wise error correction preserving original order."""
+    indexed = [(i, p) for i, p in enumerate(pvals) if p is not None]
+    m = len(indexed)
+    out: List[Optional[float]] = [None] * len(pvals)
+    if m == 0:
+        return out
+    indexed.sort(key=lambda kv: kv[1])
+    running_max = 0.0
+    for rank, (orig_i, p) in enumerate(indexed):
+        adj = min(1.0, p * (m - rank))
+        running_max = max(running_max, adj)
+        out[orig_i] = round(running_max, 5)
+    return out
+
+
 def cliffs_delta(xs: Sequence[float], ys: Sequence[float]) -> Tuple[float, str]:
     """Non-parametric Cliff's delta effect size with Romano et al. magnitude thresholds."""
     if not xs or not ys:
@@ -144,11 +202,11 @@ def summarize_and_build(
     lower_better: List[str],
     ours_name: str = "",
     decimals: int = 2,
+    include_delta: bool = False,
     caption: str = "Main quantitative comparison (mean $\\pm$ SD across seeds).",
     label: str = "tab:main_results",
-) -> Tuple[Dict[str, object], str]:
+) -> Tuple[Dict[str, object], str, str]:
     lower_set = {m.strip().lower() for m in lower_better}
-    # Group by (dataset, method) -> metric -> list of (seed, value)
     grouped: Dict[str, Dict[str, Dict[str, List[Tuple[str, float]]]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     methods_order: List[str] = []
     datasets_order: List[str] = []
@@ -196,7 +254,7 @@ def summarize_and_build(
                     "values": vals,
                 }
 
-    # Significance tests comparing `ours_name` against every other method
+    # Significance tests comparing `ours_name` against every other method + Holm-Bonferroni adjustment
     sig_tests: List[Dict[str, object]] = []
     if ours_name and ours_name in methods_order:
         for ds in datasets_order:
@@ -205,6 +263,7 @@ def summarize_and_build(
                 if not ours_cell:
                     continue
                 ours_vals = ours_cell["values"]
+                family_entries: List[Dict[str, object]] = []
                 for other in methods_order:
                     if other == ours_name:
                         continue
@@ -212,49 +271,29 @@ def summarize_and_build(
                     if not oth_cell:
                         continue
                     pval = paired_sign_flip_pvalue(ours_vals, oth_cell["values"])
+                    wpval = paired_wilcoxon_pvalue(ours_vals, oth_cell["values"])
                     delta, mag = cliffs_delta(ours_vals, oth_cell["values"])
-                    sig_tests.append(
+                    family_entries.append(
                         {
                             "dataset": ds,
                             "metric": m,
                             "ours": ours_name,
                             "baseline": other,
                             "paired_perm_p": pval,
+                            "wilcoxon_p": wpval,
+                            "p_holm": None,
                             "cliffs_delta": delta,
                             "effect_magnitude": mag,
                         }
                     )
+                adj = holm_bonferroni_adjust([e["paired_perm_p"] for e in family_entries])
+                for e, ph in zip(family_entries, adj):
+                    e["p_holm"] = ph
+                    sig_tests.append(e)
 
-    # Render publication-grade LaTeX booktabs table
-    col_specs = "l" + ("c" * (len(datasets_order) * len(metrics)))
-    tex_lines = [
-        "% Auto-generated by stats.py — DO NOT hand-edit numbers!",
-        "\\begin{table}[t]",
-        "\\centering",
-        f"\\caption{{{caption}}}",
-        f"\\label{{{label}}}",
-        f"\\begin{{tabular}}{{{col_specs}}}",
-        "\\toprule",
-    ]
-    if len(datasets_order) > 1:
-        top_hdr = ["Method"]
-        cmids = []
-        col_idx = 2
-        for ds in datasets_order:
-            top_hdr.append(f"\\multicolumn{{{len(metrics)}}}{{c}}{{{escape_tex(ds)}}}")
-            cmids.append(f"\\cmidrule(lr){{{col_idx}-{col_idx + len(metrics) - 1}}}")
-            col_idx += len(metrics)
-        tex_lines.append(" & ".join(top_hdr) + " \\\\")
-        tex_lines.append(" ".join(cmids))
-        sub_hdr = [""] + [f"{escape_tex(m)} ($\\downarrow$)" if m.lower() in lower_set else f"{escape_tex(m)} ($\\uparrow$)" for _ in datasets_order for m in metrics]
-        tex_lines.append(" & ".join(sub_hdr) + " \\\\")
-    else:
-        hdr = ["Method"] + [f"{escape_tex(m)} ($\\downarrow$)" if m.lower() in lower_set else f"{escape_tex(m)} ($\\uparrow$)" for m in metrics]
-        tex_lines.append(" & ".join(hdr) + " \\\\")
-    tex_lines.append("\\midrule")
-
-    # Identify best & second-best per (ds, metric)
+    # Identify best & second-best per (ds, metric), plus Delta vs best baseline
     ranks: Dict[Tuple[str, str], Tuple[Optional[str], Optional[str]]] = {}
+    deltas_vs_best_base: Dict[Tuple[str, str], Dict[str, object]] = {}
     for ds in datasets_order:
         for m in metrics:
             cands = [(meth, stats_out[ds][meth][m]["mean"]) for meth in methods_order if m in stats_out[ds].get(meth, {})]
@@ -263,6 +302,19 @@ def summarize_and_build(
             best = cands[0][0] if len(cands) >= 1 else None
             second = cands[1][0] if len(cands) >= 2 else None
             ranks[(ds, m)] = (best, second)
+
+            if ours_name and m in stats_out[ds].get(ours_name, {}):
+                base_cands = [(meth, val) for meth, val in cands if meth != ours_name]
+                if base_cands:
+                    b_name, b_mean = base_cands[0]
+                    o_mean = float(stats_out[ds][ours_name][m]["mean"])
+                    d_abs = round(o_mean - b_mean, 4)
+                    d_pct = round(100.0 * (o_mean - b_mean) / abs(b_mean), 2) if abs(b_mean) > 1e-12 else 0.0
+                    deltas_vs_best_base[(ds, m)] = {
+                        "best_baseline": b_name,
+                        "delta_abs": d_abs,
+                        "delta_pct": d_pct,
+                    }
 
     # Check if `ours` beats the strongest multi-seed baseline significantly (p < 0.05) per (ds, metric)
     ours_sig_map: Dict[Tuple[str, str], str] = {}
@@ -289,29 +341,93 @@ def summarize_and_build(
                         ours_sig_map[(ds, m)] = "$^{*}$"
 
     fmt = f"{{:.{decimals}f}}"
+
+    # Render LaTeX booktabs table
+    col_specs = "l" + ("c" * (len(datasets_order) * len(metrics)))
+    tex_lines = [
+        "% Auto-generated by stats.py v2.0 — DO NOT hand-edit numbers!",
+        "\\begin{table}[t]",
+        "\\centering",
+        f"\\caption{{{caption}}}",
+        f"\\label{{{label}}}",
+        f"\\begin{{tabular}}{{{col_specs}}}",
+        "\\toprule",
+    ]
+    if len(datasets_order) > 1:
+        top_hdr = ["Method"]
+        cmids = []
+        col_idx = 2
+        for ds in datasets_order:
+            top_hdr.append(f"\\multicolumn{{{len(metrics)}}}{{c}}{{{escape_tex(ds)}}}")
+            cmids.append(f"\\cmidrule(lr){{{col_idx}-{col_idx + len(metrics) - 1}}}")
+            col_idx += len(metrics)
+        tex_lines.append(" & ".join(top_hdr) + " \\\\")
+        tex_lines.append(" ".join(cmids))
+        sub_hdr = [""] + [f"{escape_tex(m)} ($\\downarrow$)" if m.lower() in lower_set else f"{escape_tex(m)} ($\\uparrow$)" for _ in datasets_order for m in metrics]
+        tex_lines.append(" & ".join(sub_hdr) + " \\\\")
+    else:
+        hdr = ["Method"] + [f"{escape_tex(m)} ($\\downarrow$)" if m.lower() in lower_set else f"{escape_tex(m)} ($\\uparrow$)" for m in metrics]
+        tex_lines.append(" & ".join(hdr) + " \\\\")
+    tex_lines.append("\\midrule")
+
+    # Render Markdown table alongside LaTeX
+    md_cols = [
+        f"{ds} / {m} ({'↓' if m.lower() in lower_set else '↑'})" if len(datasets_order) > 1 else f"{m} ({'↓' if m.lower() in lower_set else '↑'})"
+        for ds in datasets_order
+        for m in metrics
+    ]
+    md_lines = [
+        "| Method | " + " | ".join(md_cols) + " |",
+        "| :--- | " + " | ".join([":---:"] * len(md_cols)) + " |",
+    ]
+
     for meth in methods_order:
         esc_meth = escape_tex(meth)
-        row_cells = [f"\\textbf{{{esc_meth}}}" if meth == ours_name else esc_meth]
+        tex_cells = [f"\\textbf{{{esc_meth}}}" if meth == ours_name else esc_meth]
+        md_cells = [f"**{meth}**" if meth == ours_name else meth]
         for ds in datasets_order:
             for m in metrics:
                 cell = stats_out[ds].get(meth, {}).get(m)
                 if not cell:
-                    row_cells.append("--")
+                    tex_cells.append("--")
+                    md_cells.append("--")
                     continue
-                val_str = f"{fmt.format(cell['mean'])} $\\pm$ {fmt.format(cell['std'])}"
+                val_tex = f"{fmt.format(cell['mean'])} $\\pm$ {fmt.format(cell['std'])}"
+                val_md = f"{fmt.format(cell['mean'])} ± {fmt.format(cell['std'])}"
                 best_m, sec_m = ranks[(ds, m)]
                 if meth == best_m:
-                    val_str = f"\\textbf{{{val_str}}}"
+                    val_tex = f"\\textbf{{{val_tex}}}"
+                    val_md = f"**{val_md}**"
                 elif meth == sec_m:
-                    val_str = f"\\underline{{{val_str}}}"
+                    val_tex = f"\\underline{{{val_tex}}}"
                 if meth == ours_name and (ds, m) in ours_sig_map:
-                    val_str += ours_sig_map[(ds, m)]
-                row_cells.append(val_str)
-        tex_lines.append(" & ".join(row_cells) + " \\\\")
+                    val_tex += ours_sig_map[(ds, m)]
+                    val_md += "**" if ours_sig_map[(ds, m)] == "$^{**}$" else "*"
+                tex_cells.append(val_tex)
+                md_cells.append(val_md)
+        tex_lines.append(" & ".join(tex_cells) + " \\\\")
+        md_lines.append("| " + " | ".join(md_cells) + " |")
+
+    if include_delta and ours_name and deltas_vs_best_base:
+        tex_lines.append("\\midrule")
+        d_tex = ["$\\Delta$ vs. Best Baseline"]
+        d_md = ["**Δ vs. Best Baseline**"]
+        for ds in datasets_order:
+            for m in metrics:
+                info = deltas_vs_best_base.get((ds, m))
+                if not info:
+                    d_tex.append("--")
+                    d_md.append("--")
+                    continue
+                sign = "+" if info["delta_abs"] >= 0 else ""
+                d_tex.append(f"{sign}{fmt.format(info['delta_abs'])} ({sign}{info['delta_pct']:.1f}\\%)")
+                d_md.append(f"{sign}{fmt.format(info['delta_abs'])} ({sign}{info['delta_pct']:.1f}%)")
+        tex_lines.append(" & ".join(d_tex) + " \\\\")
+        md_lines.append("| " + " | ".join(d_md) + " |")
 
     tex_lines.extend(["\\bottomrule", "\\end{tabular}", "\\end{table}", ""])
+    md_lines.append("")
 
-    # Strip raw value lists from clean summary export for readability
     clean_stats = {
         ds: {
             meth: {m: {k: v for k, v in cell.items() if k != "values"} for m, cell in mdict.items()}
@@ -325,21 +441,24 @@ def summarize_and_build(
         "metrics": metrics,
         "stats": clean_stats,
         "significance_tests": sig_tests,
+        "deltas_vs_best_baseline": {f"{ds}|{m}": v for (ds, m), v in deltas_vs_best_base.items()},
         "warnings": warnings,
     }
-    return report, "\n".join(tex_lines)
+    return report, "\n".join(tex_lines), "\n".join(md_lines)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Compute multi-seed statistics, paired permutation p-values, Cliff's delta & LaTeX booktabs tables.")
+    parser = argparse.ArgumentParser(description="Compute multi-seed statistics, paired permutation/Wilcoxon + Holm-Bonferroni p-values, Cliff's delta & LaTeX/MD tables.")
     parser.add_argument("--input", "-i", type=Path, required=True, help="Raw multi-seed runs (.csv or .json)")
     parser.add_argument("--metrics", "-m", required=True, help="Comma-separated metric columns (e.g., accuracy,latency_ms)")
     parser.add_argument("--lower-better", default="", help="Comma-separated metrics where lower is better (e.g., latency_ms,ppl)")
     parser.add_argument("--ours", default="", help="Name of your method for bold label & paired significance tests")
-    parser.add_argument("--decimals", type=int, default=2, help="Uniform decimal places in LaTeX table")
+    parser.add_argument("--decimals", type=int, default=2, help="Uniform decimal places in tables")
+    parser.add_argument("--delta", action="store_true", help="Include Delta vs. Best Baseline summary row")
     parser.add_argument("--caption", default="Quantitative comparison (mean $\\pm$ SD across seeds; best in \\textbf{bold}, second \\underline{underlined}).")
     parser.add_argument("--label", default="tab:main_results")
     parser.add_argument("--tex-out", type=Path, default=None, help="Output LaTeX table file path")
+    parser.add_argument("--md-out", type=Path, default=None, help="Output Markdown table file path")
     parser.add_argument("--json-out", type=Path, default=None, help="Output verified summary stats JSON path")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Print JSON summary to stdout")
     args = parser.parse_args()
@@ -352,13 +471,23 @@ def main() -> int:
     metrics = [x.strip() for x in args.metrics.split(",") if x.strip()]
     lower_b = [x.strip() for x in args.lower_better.split(",") if x.strip()]
 
-    report, tex = summarize_and_build(
-        runs, metrics=metrics, lower_better=lower_b, ours_name=args.ours, decimals=args.decimals, caption=args.caption, label=args.label
+    report, tex, md = summarize_and_build(
+        runs,
+        metrics=metrics,
+        lower_better=lower_b,
+        ours_name=args.ours,
+        decimals=args.decimals,
+        include_delta=args.delta,
+        caption=args.caption,
+        label=args.label,
     )
 
     if args.tex_out:
         args.tex_out.parent.mkdir(parents=True, exist_ok=True)
         args.tex_out.write_text(tex, encoding="utf-8")
+    if args.md_out:
+        args.md_out.parent.mkdir(parents=True, exist_ok=True)
+        args.md_out.write_text(md, encoding="utf-8")
     if args.json_out:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -372,7 +501,8 @@ def main() -> int:
             for st in report["significance_tests"]:
                 print(
                     f"%   [{st['dataset']} | {st['metric']}] {st['ours']} vs {st['baseline']}: "
-                    f"p={st['paired_perm_p']}, Cliff's d={st['cliffs_delta']} ({st['effect_magnitude']})"
+                    f"perm_p={st['paired_perm_p']}, wilcoxon_p={st['wilcoxon_p']}, "
+                    f"p_holm={st['p_holm']}, Cliff's d={st['cliffs_delta']} ({st['effect_magnitude']})"
                 )
         for w in report["warnings"]:
             print(f"% WARN: {w}")

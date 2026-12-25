@@ -23,13 +23,147 @@ Zero external dependencies (Python 3.8+ stdlib only).
 
 import argparse
 import json
+import math
 import re
+import statistics
 import sys
 from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
 TODO_RE = re.compile(r"(\[TODO[^\]]*\]|\\TODO\{[^}]*\}|\bTBD\b|\bXXX\b)", re.IGNORECASE)
+TRACKED_LATEX_ENVS = {
+    "figure", "figure*", "table", "table*", "equation", "equation*", "align", "align*",
+    "algorithm", "itemize", "enumerate", "proof", "theorem", "lemma", "definition", "abstract",
+}
+ENV_TOKEN_RE = re.compile(r"\\(begin|end)\{([A-Za-z*]+)\}")
+DUP_WORD_RE = re.compile(r"\b(the|a|an|of|to|in|is|are|for|on|with|and|or|that|this|we|be|by|as|from)\s+\1\b", re.IGNORECASE)
+CITE_LEAD_RE = re.compile(r"^(?:\\cite[a-z]*\*?(?:\[[^\]]*\])*\{|[A-Z][A-Za-z'-]+\s+et\s+al\.|[A-Z][A-Za-z'-]+\s+and\s+[A-Z][A-Za-z'-]+\s*(?:\(\d{4}\)|\\cite))")
+PASSIVE_VOICE_RE = re.compile(r"\b(?:is|are|was|were|be|been|being)\s+[a-z]{3,}(?:ed|en)\b", re.IGNORECASE)
+ACADEMIC_VERBS = [
+    "show", "propose", "evaluate", "reduce", "improve", "demonstrate", "measure", "achieve",
+    "bound", "derive", "formulate", "observe", "compare", "design", "implement", "outperform",
+    "scale", "mitigate", "isolate", "verify", "accelerate", "compress", "eliminate", "detect",
+]
+
+
+def _count_tabular_cols(spec: str) -> int:
+    """Count declared columns in a LaTeX tabular column spec (handles *{N}{...}, @{...}, p{...})."""
+    s = re.sub(r"[@!>|<]\{[^}]*\}", "", spec)
+    # Expand simple *{N}{spec}
+    for _ in range(3):
+        m = re.search(r"\*\{(\d+)\}\{([^}]*)\}", s)
+        if not m:
+            break
+        s = s[: m.start()] + (m.group(2) * int(m.group(1))) + s[m.end() :]
+    s = re.sub(r"[pmbX]\{[^}]*\}", "c", s)
+    return sum(1 for ch in s if ch in "lcrpmbXS")
+
+
+def lint_latex_tables(clean_text: str, fname: str) -> Tuple[List[str], List[str]]:
+    """PaperOrchestra-inspired deterministic LaTeX table linter (booktabs, vertical rules, caption position, col counts)."""
+    t_errs: List[str] = []
+    t_warns: List[str] = []
+
+    # 1. Check table caption position (CS convention: table caption ABOVE tabular)
+    for tm in re.finditer(r"\\begin\{table\*?\}(.*?)\\end\{table\*?\}", clean_text, re.DOTALL):
+        blk = tm.group(1)
+        pos_cap = blk.find("\\caption")
+        pos_end_tab = blk.find("\\end{tabular")
+        if pos_cap != -1 and pos_end_tab != -1 and pos_cap > pos_end_tab:
+            t_warns.append(f"[TABLE-CAPTION-BELOW] {fname} -> Table \\caption appears after \\end{{tabular}}; CS venues require table captions ABOVE tables.")
+
+    # 2. Check tabular blocks for vertical rules, \hline instead of booktabs, and column mismatches
+    for tabm in re.finditer(r"\\begin\{tabular\*?\}(?:\{[^}]*\})?\{([^}]*)\}(.*?)\\end\{tabular\*?\}", clean_text, re.DOTALL):
+        spec = tabm.group(1)
+        body = tabm.group(2)
+        if "|" in re.sub(r"[@!>|<]\{[^}]*\}", "", spec):
+            t_warns.append(f"[TABLE-VERTICAL-RULES] {fname} -> Tabular spec '{spec}' uses vertical rules '|'; use clean booktabs styling without vertical lines.")
+        if "\\hline" in body and "\\toprule" not in body:
+            t_warns.append(f"[TABLE-NO-BOOKTABS] {fname} -> Table uses \\hline instead of booktabs (\\toprule / \\midrule / \\bottomrule).")
+        n_cols = _count_tabular_cols(spec)
+        if n_cols >= 2:
+            for row in body.splitlines():
+                rs = row.strip()
+                if not rs or "\\\\" not in rs:
+                    continue
+                if any(cmd in rs for cmd in ("\\multicolumn", "\\toprule", "\\midrule", "\\bottomrule", "\\cmidrule", "\\cline", "\\hline")):
+                    continue
+                # Count unescaped '&' before the row terminator '\\'
+                before_end = rs.split("\\\\", 1)[0]
+                n_amp = len(re.findall(r"(?<!\\)&", before_end))
+                if n_amp > 0 and n_amp != n_cols - 1:
+                    t_errs.append(
+                        f"[TABLE-COL-MISMATCH] {fname} -> Row has {n_amp + 1} columns ('{before_end[:55]}...') but tabular declares {n_cols} columns ('{spec}')."
+                    )
+    return t_errs, t_warns
+
+
+def calibrate_style(target: Path) -> Dict[str, object]:
+    """Extract quantitative Author/Venue Style Fingerprint from 1+ reference papers (.tex/.md)."""
+    files = collect_files(target)
+    sent_lens: List[int] = []
+    passive_cnt = 0
+    we_cnt = 0
+    emdash_cnt = 0
+    colon_cnt = 0
+    verb_counts: Counter = Counter()
+    section_words: Dict[str, int] = {}
+
+    for fp in files:
+        raw = fp.read_text(encoding="utf-8", errors="replace")
+        prose = strip_latex_for_prose(raw)
+        section_words[fp.name] = len(re.findall(r"[A-Za-z0-9'-]+|[\u4e00-\u9fff]", prose))
+        emdash_cnt += prose.count("—") + prose.count("---")
+        colon_cnt += prose.count(":")
+        for sent in re.split(r"(?<=[.!?])\s+", prose):
+            words = re.findall(r"[A-Za-z0-9'-]+", sent)
+            if len(words) < 5:
+                continue
+            sent_lens.append(len(words))
+            if PASSIVE_VOICE_RE.search(sent):
+                passive_cnt += 1
+            if re.search(r"\b(?:we|our)\b", sent, re.IGNORECASE):
+                we_cnt += 1
+            low = sent.lower()
+            for v in ACADEMIC_VERBS:
+                if re.search(rf"\b{v}(?:s|ed|ing)?\b", low):
+                    verb_counts[v] += 1
+
+    n = len(sent_lens)
+    s_sorted = sorted(sent_lens)
+    if n:
+        mean_l = round(sum(sent_lens) / n, 1)
+        med_l = round(statistics.median(s_sorted), 1)
+        q25 = s_sorted[int(0.25 * (n - 1))]
+        q75 = s_sorted[int(0.75 * (n - 1))]
+        short_pct = round(100.0 * sum(1 for x in sent_lens if x < 15) / n, 1)
+        med_pct = round(100.0 * sum(1 for x in sent_lens if 15 <= x <= 30) / n, 1)
+        long_pct = round(100.0 * sum(1 for x in sent_lens if x > 30) / n, 1)
+        passive_pct = round(100.0 * passive_cnt / n, 1)
+        we_pct = round(100.0 * we_cnt / n, 1)
+    else:
+        mean_l = med_l = short_pct = med_pct = long_pct = passive_pct = we_pct = 0.0
+        q25 = q75 = 0
+
+    return {
+        "schema_version": "1.0",
+        "source_files": [fp.name for fp in files],
+        "sentences_analyzed": n,
+        "sentence_length": {"mean": mean_l, "median": med_l, "iqr": [q25, q75]},
+        "cadence_pct": {"short_lt15": short_pct, "medium_15_30": med_pct, "long_gt30": long_pct},
+        "voice": {"active_first_person_we_pct": we_pct, "passive_voice_pct": passive_pct},
+        "punctuation_per_100_sents": {
+            "emdash": round(100.0 * emdash_cnt / max(1, n), 1),
+            "colon": round(100.0 * colon_cnt / max(1, n), 1),
+        },
+        "top_technical_verbs": dict(verb_counts.most_common(10)),
+        "section_word_budgets": section_words,
+        "drafting_guidance": (
+            f"Target mean sentence length ~{mean_l}w (IQR {q25}-{q75}w), active 'We' voice ~{we_pct}%, "
+            f"passive voice <= {max(15.0, passive_pct)}%, preferred verbs: {', '.join(k for k, _ in verb_counts.most_common(6)) or 'show, reduce, evaluate'}."
+        ),
+    }
 
 EN_AI_LEXICON = [
     r"\bdelve(?:s|d|ing)?\b",
@@ -280,6 +414,7 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
         in_abstract_env = is_abstract_file
         consecutive_bullets = 0
         prev_blank = True
+        env_stack: List[Tuple[str, int]] = []
 
         for idx, code in enumerate(clean_lines):
             lineno = idx + 1
@@ -296,6 +431,22 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
                 continue
             if in_code_env or in_md_fence:
                 continue
+
+            if is_tex:
+                for em in ENV_TOKEN_RE.finditer(code):
+                    kind, ename = em.group(1), em.group(2)
+                    if ename not in TRACKED_LATEX_ENVS:
+                        continue
+                    if kind == "begin":
+                        env_stack.append((ename, lineno))
+                    else:
+                        if not env_stack or env_stack[-1][0] != ename:
+                            expected = env_stack[-1][0] if env_stack else "none"
+                            errors.append(
+                                f"[UNBALANCED-ENV] {fp.name}:{lineno} -> Unexpected \\end{{{ename}}} (open env: {expected})"
+                            )
+                        else:
+                            env_stack.pop()
 
             if is_tex and "\\begin{abstract}" in code:
                 in_abstract_env = True
@@ -320,6 +471,12 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
                 continue
             if MD_TABLE_SEP_RE.match(code) or MD_HR_RE.match(code):
                 continue
+
+            # Consecutive repeated word check (outside inline math/URLs)
+            no_math_line = re.sub(r"\$[^$]*\$|https?://\S+|\\(?:ref|label|cite[a-z]*|includegraphics|url|href)\{[^}]*\}", " ", code)
+            dm = DUP_WORD_RE.search(no_math_line)
+            if dm:
+                warnings.append(f"[DUP-WORD] {fp.name}:{lineno} -> Repeated word: '{dm.group(0)}'")
 
             # Abstract hygiene: flag citations inside abstract
             if in_abstract_env and is_tex and re.search(r"\\cite[a-z]*\*?\{", code):
@@ -417,6 +574,28 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
             abstract_words += len(re.findall(r"[A-Za-z0-9'-]+", abs_txt))
             abstract_zh_chars += len(re.findall(r"[\u4e00-\u9fff]", abs_txt))
 
+        for open_env, open_ln in env_stack:
+            errors.append(f"[UNBALANCED-ENV] {fp.name}:{open_ln} -> Unclosed \\begin{{{open_env}}} (missing \\end{{{open_env}}})")
+
+        if is_tex:
+            t_errs, t_warns = lint_latex_tables("\n".join(clean_lines), fp.name)
+            errors.extend(t_errs)
+            warnings.extend(t_warns)
+
+        # Citation-dump paragraph check (flags sequential "A did X. B did Y. C did Z." paragraphs)
+        clean_joined = "\n".join(clean_lines)
+        for p_idx, para in enumerate(re.split(r"\n\s*\n", clean_joined), 1):
+            p_flat = re.sub(r"\s+", " ", para).strip()
+            if not p_flat or p_flat.startswith(("\\section", "\\subsection", "\\begin{", "|", "```")):
+                continue
+            sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", p_flat) if len(s.strip()) >= 12]
+            if len(sents) >= 3:
+                cite_starts = sum(1 for s in sents if CITE_LEAD_RE.match(s))
+                if cite_starts >= 3 and (cite_starts / len(sents)) >= 0.6:
+                    warnings.append(
+                        f"[CITATION-DUMP] {fp.name} (para #{p_idx}) -> {cite_starts}/{len(sents)} sentences open directly with citations; synthesize by mechanism/paradigm first."
+                    )
+
         prose = strip_latex_for_prose(raw)
         combined_prose_lower.append(prose.lower())
         if lang in ("auto", "en"):
@@ -452,6 +631,17 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
     for form_a, form_b in HYPHEN_DRIFT_PAIRS:
         if re.search(rf"\b{re.escape(form_a)}\b", full_lower) and re.search(rf"\b{re.escape(form_b)}\b", full_lower):
             warnings.append(f"[TERM-DRIFT] Inconsistent spelling across manuscript: both '{form_a}' and '{form_b}' appear (pick one).")
+
+    # Nature-skills SI unit & notation consistency drift across manuscript
+    unit_pairs = [
+        (r"\b\d+(?:\.\d+)?\s*ms\b", r"\b\d+(?:\.\d+)?\s*msec\b", "ms", "msec"),
+        (r"\b\d+(?:\.\d+)?\s*gb\b", r"\b\d+(?:\.\d+)?\s*gib\b", "GB", "GiB"),
+        (r"\b\d+(?:\.\d+)?\s*mb\b", r"\b\d+(?:\.\d+)?\s*mib\b", "MB", "MiB"),
+        (r"\b\d+(?:\.\d+)?\s*sec\b", r"\b\d+(?:\.\d+)?\s*seconds\b", "sec", "seconds"),
+    ]
+    for pat_a, pat_b, lbl_a, lbl_b in unit_pairs:
+        if re.search(pat_a, full_lower) and re.search(pat_b, full_lower):
+            warnings.append(f"[UNIT-DRIFT] Inconsistent SI unit notation across manuscript: both '{lbl_a}' and '{lbl_b}' appear (standardize to one).")
 
     # Abstract budget warnings
     if abstract_words > 280:
@@ -502,17 +692,27 @@ def check_target(target: Path, lang: str = "auto", anonymity: bool = False) -> D
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit CS paper prose v3.0 (TODOs, refs, orphan labels, acronyms, term drift, AI tells, anonymity, reverse outline).")
+    parser = argparse.ArgumentParser(description="Audit CS paper prose v3.2 (TODOs, refs, tables, citation-dumps, style calibration, AI tells, anonymity, reverse outline).")
     parser.add_argument("target", type=Path, help="Path to paper directory or .tex/.md file")
     parser.add_argument("--lang", default="auto", choices=["auto", "en", "zh"], help="Language checks to run")
     parser.add_argument("--anonymity", action="store_true", help="Enable double-blind anonymity leak scan")
     parser.add_argument("--reverse-outline", action="store_true", help="Print section headings + opening topic sentence per paragraph")
+    parser.add_argument("--calibrate-style", action="store_true", help="Extract quantitative Author/Venue Style Fingerprint from target reference paper(s)")
+    parser.add_argument("--style-out", type=Path, default=None, help="Optional JSON output path for --calibrate-style (e.g., style_profile.json)")
     parser.add_argument("--json", dest="as_json", action="store_true", help="Output JSON report")
     args = parser.parse_args()
 
     if not args.target.exists():
         print(f"ERROR: Target path not found: {args.target}", file=sys.stderr)
         return 2
+
+    if args.calibrate_style:
+        prof = calibrate_style(args.target)
+        if args.style_out:
+            args.style_out.parent.mkdir(parents=True, exist_ok=True)
+            args.style_out.write_text(json.dumps(prof, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(json.dumps(prof, indent=2, ensure_ascii=False))
+        return 0
 
     if args.reverse_outline:
         print(extract_reverse_outline(collect_files(args.target)))

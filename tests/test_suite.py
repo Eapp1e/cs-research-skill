@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Permanent Unit & 6-Scenario Full-Lifecycle Regression Suite for `cs-research-skill` (v0.1.0).
-Covers all 14 deterministic Python scripts, 272-venue DB, broad+deep paper survey engine,
+Covers all 14 deterministic Python scripts, 274-venue DB (verified 2026-12), broad+deep paper survey engine,
 progressive-disclosure compliance, and 6 cross-subfield E2E simulations.
 
 Run with:
@@ -163,6 +163,32 @@ class TestStatsAndTableBuilder(unittest.TestCase):
             self.assertIn("latency\\_ms", tex)
             self.assertIn("Ours\\_V2", tex)
             self.assertIn("$^{*}$", tex)
+
+    def test_stats_v2_holm_bonferroni_wilcoxon_delta_and_markdown(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            csv_p = root / "runs2.csv"
+            csv_p.write_text(
+                "dataset,method,seed,acc,lat\n"
+                "D1,BaseA,1,78.0,22.0\nD1,BaseA,2,78.5,22.5\nD1,BaseA,3,77.8,21.8\nD1,BaseA,4,78.2,22.1\nD1,BaseA,5,78.1,22.2\nD1,BaseA,6,78.3,22.4\n"
+                "D1,BaseB,1,80.0,19.0\nD1,BaseB,2,80.4,19.3\nD1,BaseB,3,79.9,18.9\nD1,BaseB,4,80.2,19.1\nD1,BaseB,5,80.1,19.2\nD1,BaseB,6,80.3,19.0\n"
+                "D1,Ours,1,86.0,13.0\nD1,Ours,2,86.4,13.2\nD1,Ours,3,85.9,12.8\nD1,Ours,4,86.2,13.1\nD1,Ours,5,86.1,13.0\nD1,Ours,6,86.3,12.9\n",
+                encoding="utf-8",
+            )
+            tex_p = root / "t.tex"
+            md_p = root / "t.md"
+            p = run_cli("stats.py", "-i", str(csv_p), "-m", "acc,lat", "--lower-better", "lat", "--ours", "Ours", "--delta", "--tex-out", str(tex_p), "--md-out", str(md_p), "--json")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            rep = json.loads(p.stdout)
+            acc_tests = [t for t in rep["significance_tests"] if t["metric"] == "acc"]
+            self.assertEqual(len(acc_tests), 2)
+            for t in acc_tests:
+                self.assertIsNotNone(t["wilcoxon_p"])
+                self.assertIsNotNone(t["p_holm"])
+                self.assertGreaterEqual(t["p_holm"], t["paired_perm_p"])
+            self.assertIn("D1|acc", rep["deltas_vs_best_baseline"])
+            self.assertIn("$\\Delta$ vs. Best Baseline", tex_p.read_text(encoding="utf-8"))
+            self.assertIn("**Δ vs. Best Baseline**", md_p.read_text(encoding="utf-8"))
 
 
 class TestDraftQualityCheckerV3(unittest.TestCase):
@@ -505,6 +531,428 @@ class TestDeepPaperSurveyEngine(unittest.TestCase):
             self.assertNotIn("元数据", md_en)
             self.assertNotIn("基于以上广度统计", md_en)
             self.assertIn("Deep Mechanistic Dissection", md_en)
+
+    def test_survey_v2_quality_metrics_api_health_and_expanded_venues(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            sample = [
+                {
+                    "title": "FlashServing: Low Tail Latency LLM Serving on CloudLab",
+                    "authors": ["Lin Wei"],
+                    "year": 2026,
+                    "venue_raw": "Conference on Machine Learning and Systems",
+                    "citations": 95,
+                    "doi": "10.1000/mlsys.1",
+                    "arxiv_id": "",
+                    "url": "https://doi.org/10.1000/mlsys.1",
+                    "abstract": "Evaluates QPS, tail latency, and bandwidth on CloudLab and ShareGPT for fast serving.",
+                    "sources": ["openalex"],
+                },
+                {
+                    "title": "SecureIoT: Detecting Evasion in Edge Networks",
+                    "authors": ["Samira Patel"],
+                    "year": 2025,
+                    "venue_raw": "IEEE Internet of Things Journal",
+                    "citations": 40,
+                    "doi": "10.1000/iotj.2",
+                    "arxiv_id": "",
+                    "url": "https://doi.org/10.1000/iotj.2",
+                    "abstract": "Evaluates tail latency and energy for serving edge neural workloads.",
+                    "sources": ["crossref"],
+                },
+            ]
+            local_in = root / "s2.json"
+            local_in.write_text(json.dumps(sample), encoding="utf-8")
+            p = run_cli("survey.py", "--topic", "tail latency serving", "--subfield", "SYS", "--local-json", str(local_in), "--out-dir", str(root / "lit"), "--json")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            rep = json.loads(p.stdout)
+            qm = rep["quality_metrics"]
+            self.assertEqual(qm["tier_sa_pct"], 50.0)
+            self.assertEqual(qm["tier_sab_zh_pct"], 100.0)
+            self.assertEqual(qm["abstract_coverage_pct"], 100.0)
+            self.assertIn("local_json", qm["api_health"])
+            corpus = json.loads((root / "lit" / "survey_corpus.json").read_text(encoding="utf-8"))
+            self.assertEqual(corpus["schema_version"], "2.0")
+            abbrs = {x["venue_abbr"] for x in corpus["papers"]}
+            self.assertIn("MLSys", abbrs)
+            self.assertIn("IoTJ", abbrs)
+            # Lock invariant: 100% of VENUE_ALIAS_MAP targets must exist verbatim in cs_venues_db.json
+            import survey as survey_mod
+            db_abbrs = {v["abbr"].lower() for v in json.loads((REPO_ROOT / "data" / "cs_venues_db.json").read_text(encoding="utf-8"))["venues"]}
+            for alias, target in survey_mod.VENUE_ALIAS_MAP:
+                self.assertIn(target.lower(), db_abbrs, f"VENUE_ALIAS_MAP target '{target}' (for '{alias}') missing from cs_venues_db.json")
+            # Ensure arXiv query builder strips stopwords & hyphens and caps to <=4 core terms
+            aq = survey_mod._build_arxiv_query("KV cache compression for long-context LLM inference", subfield="AI")
+            self.assertNotIn("all:for", aq)
+            self.assertNotIn("long-context", aq)
+            self.assertIn("cat:cs.LG", aq)
+
+    def test_draft_v31_dup_words_and_unbalanced_env(self):
+        with tempfile.TemporaryDirectory() as td:
+            tex = Path(td) / "bad_env.tex"
+            tex.write_text(
+                "\\begin{figure}\nWe evaluate the the latency on clean workloads.\n\\begin{equation}\nx = 1\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/draft.py", str(tex), "--lang", "en", "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertTrue(any("[UNBALANCED-ENV]" in e for e in rep["errors"]), rep["errors"])
+            self.assertTrue(any("[DUP-WORD]" in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_bib_v21_cited_duplicate_paper_and_dup_doi(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "p.tex").write_text("Prior work~\\cite{v2017a, v2017b} introduced transformers.\n", encoding="utf-8")
+            (d / "r.bib").write_text(
+                "@inproceedings{v2017a, author={A. Vaswani}, title={Attention Is All You Need}, booktitle={NeurIPS}, year={2017}, doi={10.1000/att}}\n"
+                "@article{v2017b, author={A. Vaswani}, title={Attention is all you need!}, journal={NeurIPS}, year={2017}, doi={10.1000/att}}\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/bib.py", str(d / "p.tex"), "--bib", str(d / "r.bib"), "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertTrue(any("[CITED-DUP-PAPER]" in e for e in rep["errors"]), rep["errors"])
+
+    def test_audit_v3_auto_syncs_plan_and_eval_log_and_stage_s5_all(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "proj"
+            run_cli("workspace.py", "--dir", str(root), "--title", "AutoSync", "--subfield", "AI", "--tier", "A", "--venue", "ICLR")
+            (root / "paper" / "refs.bib").write_text("@inproceedings{a2024, author={A. Li}, title={Demo}, booktitle={ICLR}, year={2024}}\n", encoding="utf-8")
+            for f in (root / "paper" / "sections").glob("*.tex"):
+                f.write_text("Clean sentence citing~\\cite{a2024}.\n", encoding="utf-8")
+            p5 = run_cli("audit.py", "--project", str(root), "--stage", "S5", "--json")
+            self.assertEqual(p5.returncode, 0, p5.stdout)
+            self.assertIn("`DONE`", (root / "work_plan.md").read_text(encoding="utf-8"))
+            self.assertIn("`S5 Audit`", (root / "evaluation_log.md").read_text(encoding="utf-8"))
+            pall = run_cli("audit.py", "--project", str(root), "--stage", "ALL", "--json")
+            rep_all = json.loads(pall.stdout)
+            self.assertEqual(rep_all["stage"], "ALL")
+            self.assertTrue({"S1", "S2", "S5", "S6"}.issubset(set(rep_all["stages"].keys())))
+
+    def test_draft_v32_table_lint_catches_vertical_hline_caption_and_col_mismatch(self):
+        with tempfile.TemporaryDirectory() as td:
+            tex = Path(td) / "bad_tab.tex"
+            tex.write_text(
+                "\\begin{table}[t]\n"
+                "\\begin{tabular}{|l|c|c|}\n"
+                "\\hline\n"
+                "Method & Acc & Lat \\\\\n"
+                "Ours & 91.2 \\\\\n"
+                "\\hline\n"
+                "\\end{tabular}\n"
+                "\\caption{Caption mistakenly below table.}\n"
+                "\\label{tab:bad}\n"
+                "\\end{table}\n"
+                "See Table~\\ref{tab:bad}.\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/draft.py", str(tex), "--lang", "en", "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertTrue(any("[TABLE-COL-MISMATCH]" in e for e in rep["errors"]), rep["errors"])
+            for tag in ("[TABLE-VERTICAL-RULES]", "[TABLE-NO-BOOKTABS]", "[TABLE-CAPTION-BELOW]"):
+                self.assertTrue(any(tag in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_draft_v32_style_calibration_and_citation_dump(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            ref = root / "ref_paper.tex"
+            ref.write_text(
+                "We design a compact scheduler for GPU serving. Our method reduces P99 tail latency by 38\\% on ShareGPT.\n"
+                "We evaluate three workloads under equal memory budgets. Results show consistent gains across batch sizes.\n\n"
+                "Smith et al. \\cite{s1} proposed static pruning for caches. "
+                "Lee et al. \\cite{l2} introduced layer-wise quantization for tensors. "
+                "Wang et al. \\cite{w3} explored heuristic token dropping during decoding.\n",
+                encoding="utf-8",
+            )
+            style_out = root / "style_profile.json"
+            p_cal = run_cli("_checks/draft.py", str(ref), "--calibrate-style", "--style-out", str(style_out))
+            self.assertEqual(p_cal.returncode, 0, p_cal.stderr)
+            prof = json.loads(style_out.read_text(encoding="utf-8"))
+            self.assertGreaterEqual(prof["sentences_analyzed"], 5)
+            self.assertIn("drafting_guidance", prof)
+            self.assertGreater(prof["voice"]["active_first_person_we_pct"], 0.0)
+
+            p_chk = run_cli("_checks/draft.py", str(ref), "--lang", "en", "--json")
+            rep = json.loads(p_chk.stdout)
+            self.assertTrue(any("[CITATION-DUMP]" in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_submission_v2_binary_png_and_pdf_figure_lint(self):
+        import struct
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_cli("workspace.py", "--dir", str(root), "--title", "FigLint", "--subfield", "AI", "--tier", "A")
+            # Build minimal valid binary PNG header (400x60px -> triggers both LOW-RES and EXTREME-ASPECT!)
+            png_bytes = (
+                b"\x89PNG\r\n\x1a\n"
+                + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", 400, 60, 8, 2, 0, 0, 0) + b"\x00\x00\x00\x00"
+                + struct.pack(">I", 0) + b"IEND" + b"\x00\x00\x00\x00"
+            )
+            (root / "figures" / "out" / "tiny.png").write_bytes(png_bytes)
+            # Build minimal valid PDF with extreme MediaBox (720pt x 36pt = 10in x 0.5in)
+            (root / "figures" / "out" / "strip.pdf").write_bytes(b"%PDF-1.4\n1 0 obj<</MediaBox [0 0 720 36]>>endobj\n%%EOF\n")
+            (root / "paper" / "sections" / "04_experiments.tex").write_text(
+                "\\includegraphics{figures/out/tiny.png}\n\\includegraphics{figures/out/strip.pdf}\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/submission.py", "--mode", "submission", "--project", str(root), "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(len(rep["figure_geometries"]), 2)
+            self.assertTrue(any("[FIG-LOW-RES]" in w and "tiny.png" in w for w in rep["warnings"]), rep["warnings"])
+            self.assertTrue(any("[FIG-EXTREME-ASPECT]" in w and "strip.pdf" in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_claims_v31_conclusion_body_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "paper" / "sections").mkdir(parents=True)
+            (root / "paper" / "sections" / "04_experiments.tex").write_text("Our method reaches 87.6\\% accuracy.\n", encoding="utf-8")
+            (root / "paper" / "sections" / "05_conclusion.tex").write_text("In summary, our method reaches 92.4\\% accuracy.\n", encoding="utf-8")
+            (root / "claim_evidence_map.md").write_text(
+                "| Claim ID | Section | Exact Manuscript Claim | Headline Number(s) | Evidence Artifact / Source Path | Metric Scope & Conditions | Audit Status |\n"
+                "| :--- | :--- | :--- | :--- | :--- | :--- | :--- |\n"
+                "| `C1` | §4 | Acc | `87.6%` | `paper/sections/04_experiments.tex` | std | `VERIFIED` |\n",
+                encoding="utf-8",
+            )
+            rc = json.loads(run_cli("_checks/claims.py", "--map", str(root / "claim_evidence_map.md"), "--root", str(root), "--json").stdout)
+            self.assertTrue(any("[CONCLUSION-BODY-DRIFT]" in w and "92.4" in w for w in rc["warnings"]), rc["warnings"])
+
+    def test_workspace_scaffolds_two_loop_results_tsv(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "ws"
+            p = run_cli("workspace.py", "--dir", str(root), "--title", "LoopTest", "--subfield", "SYS", "--tier", "A")
+            self.assertEqual(p.returncode, 0, p.stderr)
+            tsv = root / "experiments" / "results.tsv"
+            self.assertTrue(tsv.exists())
+            hdr = tsv.read_text(encoding="utf-8").splitlines()[0]
+            self.assertIn("hypothesis", hdr)
+            self.assertIn("decision", hdr)
+
+    def test_bib_v22_retraction_gate_and_survey_filters_retracted(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            (d / "p.tex").write_text("Prior results~\\cite{bad2022, ok2024} were analyzed.\n", encoding="utf-8")
+            (d / "r.bib").write_text(
+                "@article{bad2022, author={A. Fraud}, title={RETRACTED: Magic Quantum Speedup}, journal={Nature}, year={2022}}\n"
+                "@inproceedings{ok2024, author={B. Clean}, title={Solid Systems Study}, booktitle={OSDI}, year={2024}}\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/bib.py", str(d / "p.tex"), "--bib", str(d / "r.bib"), "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertTrue(any("[RETRACTED-PAPER]" in e and "bad2022" in e for e in rep["errors"]), rep["errors"])
+
+        # Also verify survey.py score_and_enrich screens out retracted papers
+        sys.path.insert(0, str(SCRIPTS_DIR))
+        import survey as survey_mod
+        lookup = survey_mod.load_venue_lookup(REPO_ROOT / "data" / "cs_venues_db.json")
+        papers = [
+            {"title": "KV Cache Compression via Eviction", "abstract": "kv cache compression for llm", "year": 2024, "venue_raw": "NeurIPS", "citations": 50, "is_retracted": False},
+            {"title": "KV Cache Compression via Magic", "abstract": "kv cache compression for llm", "year": 2024, "venue_raw": "NeurIPS", "citations": 999, "is_retracted": True},
+            {"title": "RETRACTED: KV Cache Compression Study", "abstract": "kv cache compression for llm", "year": 2023, "venue_raw": "ICML", "citations": 500, "is_retracted": False},
+        ]
+        kept, screened = survey_mod.score_and_enrich(papers, {"kv", "cache", "compression"}, lookup, 2023, 2026)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(screened, 2)
+
+    def test_draft_v33_si_unit_drift(self):
+        with tempfile.TemporaryDirectory() as td:
+            tex = Path(td) / "units.tex"
+            tex.write_text(
+                "Latency drops to 12.4 ms on the first node and 15.1 msec on the second node. "
+                "Peak VRAM stays at 16 GB versus 24 GiB for the baseline.\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/draft.py", str(tex), "--lang", "en", "--json")
+            rep = json.loads(p.stdout)
+            unit_warns = [w for w in rep["warnings"] if "[UNIT-DRIFT]" in w]
+            self.assertGreaterEqual(len(unit_warns), 2, rep["warnings"])
+            self.assertTrue(any("ms" in w and "msec" in w for w in unit_warns), unit_warns)
+            self.assertTrue(any("GB" in w and "GiB" in w for w in unit_warns), unit_warns)
+
+    def test_submission_v21_latex_compile_log_and_page_limit(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "log_proj"
+            run_cli("workspace.py", "--dir", str(root), "--title", "LogCheck", "--subfield", "AI", "--tier", "A", "--venue", "NeurIPS")
+            state_path = root / "paper_state.json"
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+            state["venue_plan"]["primary"]["max_pages"] = 9
+            state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+            (root / "paper" / "main.log").write_text(
+                "This is pdfTeX, Version 3.141592653\n"
+                "Overfull \\hbox (18.4pt too wide) in paragraph at lines 42--45\n"
+                "! Undefined control sequence.\n"
+                "LaTeX Warning: Citation `foo2025' on page 2 undefined on input line 50.\n"
+                "LaTeX Warning: Label `sec:dup' multiply defined.\n"
+                "Output written on main.pdf (11 pages, 245123 bytes).\n",
+                encoding="utf-8",
+            )
+            p = run_cli("_checks/submission.py", "--mode", "submission", "--project", str(root), "--json")
+            rep = json.loads(p.stdout)
+            self.assertEqual(p.returncode, 1)
+            self.assertEqual(rep["compiled_pages"], 11)
+            for tag in ("[PAGE-LIMIT-EXCEEDED]", "[LATEX-UNDEF-CMD]", "[LATEX-UNDEF-CITE]"):
+                self.assertTrue(any(tag in e for e in rep["errors"]), rep["errors"])
+            for tag in ("[LATEX-DUP-LABEL]", "[LATEX-OVERFULL-HBOX]"):
+                self.assertTrue(any(tag in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_rebuttal_v2_fifteen_archetypes_ac_brief_and_vague_promise(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            rev = d / "reviews_raw.md"
+            rev.write_text(
+                "## Reviewer 1\n### Weaknesses\n"
+                "1. Possible data leakage and train-test overlap on benchmark splits.\n"
+                "2. Hyperparameter sensitivity to lambda is not studied.\n"
+                "## Reviewer 2\n### Weaknesses\n"
+                "1. Incremental novelty and straightforward combination.\n"
+                "2. Missing error bars and statistical significance across seeds.\n",
+                encoding="utf-8",
+            )
+            mat = d / "rebuttal_matrix.md"
+            p1 = run_cli("rebuttal.py", "--reviews", str(rev), "--out", str(mat), "--json")
+            self.assertEqual(p1.returncode, 0, p1.stderr)
+            res = json.loads(p1.stdout)
+            r1_types = [c["type"] for c in res["reviewers"][0]["concerns"]]
+            r2_types = [c["type"] for c in res["reviewers"][1]["concerns"]]
+            self.assertIn("data_leakage_contamination", r1_types)
+            self.assertIn("hyperparam_sensitivity", r1_types)
+            self.assertIn("missing_std_significance", r2_types)
+            mat_txt = mat.read_text(encoding="utf-8")
+            self.assertIn("Area Chair Executive Brief", mat_txt)
+
+            draft = d / "response.md"
+            draft.write_text(
+                "R1.W1: Verified zero overlap.\n"
+                "R1.W2: We will add additional experiments in the camera-ready.\n"
+                "R2.W1: See differentiation table.\n"
+                "R2.W2: Added 5-seed Wilcoxon p<0.01.\n",
+                encoding="utf-8",
+            )
+            p2 = run_cli("rebuttal.py", "--reviews", str(rev), "--draft", str(draft), "--json")
+            self.assertEqual(p2.returncode, 0, p2.stdout)
+            audit_res = json.loads(p2.stdout)["draft_audit"]
+            self.assertTrue(any("[VAGUE-PROMISE]" in w for w in audit_res["warnings"]), audit_res["warnings"])
+
+    def test_workspace_v3_tree_results_tsv_and_disseminate_beamer_poster(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "dissem"
+            p_init = run_cli("workspace.py", "--dir", str(root), "--title", "FlashTree", "--subfield", "AI", "--tier", "A", "--venue", "ICML")
+            self.assertEqual(p_init.returncode, 0, p_init.stderr)
+            hdr = (root / "experiments" / "results.tsv").read_text(encoding="utf-8").splitlines()[0]
+            self.assertIn("parent_run_id", hdr)
+
+            p_dis = run_cli("workspace.py", "--dir", str(root), "--disseminate", "--minutes", "10")
+            self.assertEqual(p_dis.returncode, 0, p_dis.stderr)
+            out_json = json.loads(p_dis.stdout)
+            self.assertEqual(out_json["word_budget"], 1300)
+            deck = (root / "slides" / "deck.tex").read_text(encoding="utf-8")
+            poster = (root / "slides" / "poster_layout.md").read_text(encoding="utf-8")
+            script = (root / "slides" / "talk_script.md").read_text(encoding="utf-8")
+            self.assertIn("\\documentclass[aspectratio=169,11pt]{beamer}", deck)
+            self.assertIn("3-Column Visual Grid", poster)
+            self.assertIn("1300 words", script)
+
+    def test_venues_v2_timeline_ml_openreview_and_systems_hotcrp(self):
+        # 1. ML OpenReview (NeurIPS) with exact anchored deadline in Chinese
+        p1 = run_cli("venues.py", "--venue", "NeurIPS", "--timeline", "--deadline", "2026-05-15", "--lang", "zh")
+        self.assertEqual(p1.returncode, 0, p1.stderr)
+        self.assertIn("OpenReview", p1.stdout)
+        self.assertIn("2026-05-08", p1.stdout)  # T-7d Abstract Registration DDL
+        self.assertIn("2026-05-15", p1.stdout)  # T-0d Full Paper DDL
+        self.assertIn("AoE", p1.stdout)
+        self.assertIn("零 Desk-Reject", p1.stdout)
+
+        # 2. Systems HotCRP (OSDI) JSON + English markdown check
+        p2 = run_cli("venues.py", "--venue", "OSDI", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p2.returncode, 0, p2.stderr)
+        d2 = json.loads(p2.stdout)
+        self.assertEqual(d2["archetype"], "CONF_SYS_SEC_SE_DB")
+        self.assertIn("HotCRP", d2["portal"])
+        self.assertIn("Shepherding", d2["rebuttal_policy"])
+        self.assertTrue(any("Artifact Evaluation" in m["stage"] for m in d2["milestones"]))
+
+    def test_venues_v2_timeline_acl_arr_and_theory_no_rebuttal(self):
+        p_acl = run_cli("venues.py", "--venue", "ACL", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p_acl.returncode, 0, p_acl.stderr)
+        d_acl = json.loads(p_acl.stdout)
+        self.assertEqual(d_acl["archetype"], "CONF_ACL_ARR")
+        self.assertTrue(any("Commitment" in m["stage"] for m in d_acl["milestones"]))
+        self.assertTrue(any("Limitations" in c for c in d_acl["preflight_checklist"]))
+
+        p_stoc = run_cli("venues.py", "--venue", "STOC", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p_stoc.returncode, 0, p_stoc.stderr)
+        d_stoc = json.loads(p_stoc.stdout)
+        self.assertEqual(d_stoc["archetype"], "CONF_THEORY")
+        self.assertIn("NO rebuttal", d_stoc["rebuttal_policy"])
+        self.assertTrue(any("alphabetical" in c.lower() for c in d_stoc["preflight_checklist"]))
+
+    def test_venues_v2_timeline_journals_ieee_nature_and_chinese_zh(self):
+        # IEEE Trans (TPAMI)
+        p_tp = run_cli("venues.py", "--venue", "TPAMI", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p_tp.returncode, 0, p_tp.stderr)
+        d_tp = json.loads(p_tp.stdout)
+        self.assertEqual(d_tp["archetype"], "ARCHIVAL_JOURNAL")
+        self.assertIn("latexdiff", d_tp["rebuttal_policy"])
+        self.assertTrue(any("Galley Proofs" in m["stage"] for m in d_tp["milestones"]))
+
+        # Nature CS (NMI)
+        p_nmi = run_cli("venues.py", "--venue", "Nature Machine Intelligence", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p_nmi.returncode, 0, p_nmi.stderr)
+        d_nmi = json.loads(p_nmi.stdout)
+        self.assertEqual(d_nmi["archetype"], "NATURE_SCIENCE_JOURNAL")
+        self.assertTrue(any("Source Data" in c for c in d_nmi["preflight_checklist"]))
+        self.assertIn("Embargo", d_nmi["arxiv_policy"])
+
+        # Chinese Core T1 (fuzzy match by Chinese title '计算机学报' -> CJC)
+        p_zh = run_cli("venues.py", "--venue", "计算机学报", "--timeline", "--lang", "zh")
+        self.assertEqual(p_zh.returncode, 0, p_zh.stderr)
+        self.assertIn("CJC", p_zh.stdout)
+        self.assertIn("GB/T 7714-2015", p_zh.stdout)
+        self.assertIn("保密审查", p_zh.stdout)
+        self.assertIn("网络首发", p_zh.stdout)
+
+    def test_workspace_v31_auto_generates_submission_timeline_with_deadline(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "iclr_ws"
+            p = run_cli(
+                "workspace.py", "--dir", str(root), "--title", "DeadlineFlow",
+                "--subfield", "AI", "--tier", "A", "--venue", "ICLR", "--deadline", "2026-10-01",
+            )
+            self.assertEqual(p.returncode, 0, p.stderr)
+            tl = root / "submission_timeline.md"
+            self.assertTrue(tl.exists())
+            tl_txt = tl.read_text(encoding="utf-8")
+            self.assertIn("2026-09-24", tl_txt)  # T-7d Abstract DDL
+            self.assertIn("2026-10-01", tl_txt)
+            self.assertIn("OpenReview", tl_txt)
+            state = json.loads((root / "paper_state.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["venue_plan"]["primary"]["target_deadline"], "2026-10-01")
+            self.assertIn("2026-10-01", (root / "work_plan.md").read_text(encoding="utf-8"))
+
+    def test_db_v12_2026_12_ground_truth_and_no_delisted_mtap(self):
+        db = json.loads((REPO_ROOT / "data" / "cs_venues_db.json").read_text(encoding="utf-8"))
+        self.assertEqual(db["schema_version"], "1.2")
+        self.assertEqual(db["last_verified"], "2026-12-25")
+        by_abbr = {v["abbr"]: v for v in db["venues"]}
+        # CCF 7th Ed (2026-03-31) verified A-tier upgrades & transitions
+        self.assertEqual((by_abbr["TMM"]["tier"], by_abbr["TMM"]["ccf"]), ("A", "A"))
+        self.assertEqual((by_abbr["Bioinfo"]["tier"], by_abbr["Bioinfo"]["ccf"]), ("A", "A"))
+        self.assertEqual((by_abbr["ATC"]["tier"], by_abbr["ATC"]["ccf"]), ("A", "A"))
+        self.assertIn("ACM SIGOPS", by_abbr["ATC"]["full_name"])
+        self.assertEqual((by_abbr["HPDC"]["tier"], by_abbr["HPDC"]["ccf"]), ("A", "A"))
+        # SCIE-delisted MTAP replaced by active SCIE MMSJ
+        self.assertNotIn("MTAP", by_abbr)
+        self.assertEqual(by_abbr["MMSJ"]["ccf"], "C")
+        # CCF 2025 Chinese Computing High-Quality Journal Catalog T1/T2 accuracy
+        self.assertEqual(by_abbr["JEIT-ZH"]["ccf"], "T1")
+        self.assertEqual(by_abbr["JCIP-ZH"]["ccf"], "T1")
+        self.assertEqual(by_abbr["PR-AI-ZH"]["ccf"], "T2")
+        # Nickname resolution for transitioned USENIX ATC -> ACM SIGOPS ATC
+        p_atc = run_cli("venues.py", "--venue", "USENIX ATC", "--timeline", "--lang", "en", "--json")
+        self.assertEqual(p_atc.returncode, 0, p_atc.stderr)
+        self.assertEqual(json.loads(p_atc.stdout)["venue"]["abbr"], "ATC")
 
 
 class TestSixSubfieldEndToEndSimulations(unittest.TestCase):

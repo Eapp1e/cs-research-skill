@@ -192,6 +192,10 @@ def verify_online_entry(entry: Dict[str, str], timeout: int = 8) -> Tuple[bool, 
                 data = json.loads(r.read().decode("utf-8", errors="replace"))
             msg = data.get("message", {})
             ctitle = (msg.get("title") or [""])[0]
+            updates = msg.get("update-to") or []
+            retracted = any("retract" in str(u.get("type", "")).lower() for u in updates) or bool(re.search(r"\bretracted\b", ctitle, re.IGNORECASE))
+            if retracted:
+                return False, f"RETRACTED via Crossref DOI: '{ctitle[:70]}'"
             return True, f"Crossref DOI MATCH: '{ctitle[:70]}'"
         except Exception:
             pass
@@ -199,11 +203,29 @@ def verify_online_entry(entry: Dict[str, str], timeout: int = 8) -> Tuple[bool, 
     title = re.sub(r"[{}]", "", entry.get("title", "")).strip()
     target_norm = normalize_title(title)
 
-    # 2. DBLP title search
+    # 2. OpenAlex title search first (resilient TLS on Windows & authoritative CS + cross-disciplinary index)
+    if title:
+        url = "https://api.openalex.org/works?search=" + urllib.parse.quote(title) + "&per-page=5"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "CSResearchSkillAuditor/2.1 (https://github.com/Eapp1e/cs-research-skill)"})
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                data = json.loads(r.read().decode("utf-8", errors="replace"))
+            for w in data.get("results", []):
+                w_title = w.get("title") or ""
+                if normalize_title(w_title) == target_norm:
+                    if w.get("is_retracted"):
+                        return False, f"RETRACTED via OpenAlex: '{w_title[:70]}'"
+                    yr = w.get("publication_year", "?")
+                    src = ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or "OpenAlex"
+                    return True, f"OpenAlex MATCH: {src} ({yr})"
+        except Exception:
+            pass
+
+    # 3. DBLP title search fallback
     if title:
         url = "https://dblp.org/search/publ/api?q=" + urllib.parse.quote(title) + "&format=json&h=3"
         try:
-            req = urllib.request.Request(url, headers={"User-Agent": "CSResearchSkillAuditor/0.1.0"})
+            req = urllib.request.Request(url, headers={"User-Agent": "CSResearchSkillAuditor/2.1"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 data = json.loads(r.read().decode("utf-8", errors="replace"))
             hits = data.get("result", {}).get("hits", {}).get("hit", [])
@@ -211,22 +233,6 @@ def verify_online_entry(entry: Dict[str, str], timeout: int = 8) -> Tuple[bool, 
                 info = h.get("info", {})
                 if normalize_title(info.get("title", "")) == target_norm:
                     return True, f"DBLP MATCH: {info.get('venue', '?')} ({info.get('year', '?')})"
-        except Exception:
-            pass
-
-    # 3. OpenAlex title search (resilient, authoritative CS + cross-disciplinary index)
-    if title:
-        url = "https://api.openalex.org/works?search=" + urllib.parse.quote(title) + "&per-page=5"
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": "CSResearchSkillAuditor/0.1.0 (mailto:research@example.org)"})
-            with urllib.request.urlopen(req, timeout=timeout) as r:
-                data = json.loads(r.read().decode("utf-8", errors="replace"))
-            for w in data.get("results", []):
-                w_title = w.get("title") or ""
-                if normalize_title(w_title) == target_norm:
-                    yr = w.get("publication_year", "?")
-                    src = ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or "OpenAlex"
-                    return True, f"OpenAlex MATCH: {src} ({yr})"
         except Exception:
             pass
 
@@ -286,6 +292,7 @@ def audit(paper_path: Path, bib_path: Path, online: bool = False, max_online: in
         warnings.append(f"[UNUSED-BIB] Defined in .bib but never cited in .tex: '{uk}'")
 
     seen_titles: Dict[str, str] = {}
+    seen_dois: Dict[str, str] = {}
     cur_year = datetime.date.today().year
     online_results: List[Dict[str, str]] = []
     online_count = 0
@@ -314,9 +321,24 @@ def audit(paper_path: Path, bib_path: Path, online: bool = False, max_online: in
         nt = normalize_title(title)
         if nt:
             if nt in seen_titles:
-                warnings.append(f"[DUP-TITLE] '{key}' has identical title to '{seen_titles[nt]}'")
+                other_k = seen_titles[nt]
+                if key in cited_keys and other_k in cited_keys:
+                    errors.append(f"[CITED-DUP-PAPER] Both '{other_k}' and '{key}' are cited in .tex for the identical paper title!")
+                else:
+                    warnings.append(f"[DUP-TITLE] '{key}' has identical title to '{other_k}'")
             else:
                 seen_titles[nt] = key
+
+        doi_norm = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", e.get("doi", "").strip(), flags=re.IGNORECASE).lower()
+        if doi_norm:
+            if doi_norm in seen_dois:
+                other_k = seen_dois[doi_norm]
+                if key in cited_keys and other_k in cited_keys:
+                    errors.append(f"[CITED-DUP-PAPER] Both '{other_k}' and '{key}' are cited in .tex for the identical DOI '{doi_norm}'!")
+                else:
+                    warnings.append(f"[DUP-DOI] '{key}' shares identical DOI '{doi_norm}' with '{other_k}'")
+            else:
+                seen_dois[doi_norm] = key
 
         # Author checks (EN placeholders + Chinese GB/T 7714 full-width comma bug)
         auth_raw = e.get("author", "")
@@ -343,12 +365,19 @@ def audit(paper_path: Path, bib_path: Path, online: bool = False, max_online: in
                     f"[ARXIV-UPGRADE] '{key}' ({entry_year}) cites arXiv/CoRR — check DBLP if published at a peer-reviewed venue!"
                 )
 
+        # PaperQA2-inspired Retraction Gate (catches retracted papers both offline and via live OpenAlex/Crossref flags)
+        if re.search(r"\b(?:retracted|retraction of)\b", title, re.IGNORECASE) or "retract" in e.get("note", "").lower():
+            errors.append(f"[RETRACTED-PAPER] '{key}' appears to be a RETRACTED work ('{title[:65]}') — remove immediately!")
+
         if online and online_count < max_online:
             ok, msg = verify_online_entry(e)
             online_count += 1
             online_results.append({"key": key, "verified": str(ok), "detail": msg})
             if not ok:
-                warnings.append(f"[ONLINE-L1] '{key}': {msg}")
+                if msg.startswith("RETRACTED"):
+                    errors.append(f"[RETRACTED-PAPER] '{key}': {msg}")
+                else:
+                    warnings.append(f"[ONLINE-L1] '{key}': {msg}")
 
     return {
         "bib_entries": len(entries),

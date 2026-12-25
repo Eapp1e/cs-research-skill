@@ -25,7 +25,7 @@ from typing import Dict, List, Set
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
-import bib as bib_citation_auditor
+import bib
 
 TODO_RE = re.compile(r"\[TODO[^\]]*\]|\bTBD\b", re.IGNORECASE)
 
@@ -56,7 +56,7 @@ def audit_literature(project_root: Path, sync_stubs: bool = False) -> Dict[str, 
     # Sync missing keys from refs.bib if requested
     added_stubs = 0
     if sync_stubs and bib_path.exists():
-        bib_entries, _ = bib_citation_auditor.parse_bib(bib_path.read_text(encoding="utf-8", errors="replace"))
+        bib_entries, _ = bib.parse_bib(bib_path.read_text(encoding="utf-8", errors="replace"))
         for be in bib_entries:
             k = be["_key"]
             if k not in ledger_map:
@@ -124,7 +124,7 @@ def audit_literature(project_root: Path, sync_stubs: bool = False) -> Dict[str, 
     # 2. Cross-check cited keys in paper/**/*.tex against evidence_ledger.json
     cited_keys: Set[str] = set()
     if paper_dir.exists():
-        cite_sites, _ = bib_citation_auditor.extract_tex_cites(paper_dir)
+        cite_sites, _ = bib.extract_tex_cites(paper_dir)
         cited_keys = set(cite_sites.keys())
         untracked = sorted(cited_keys - set(ledger_map.keys()))
         for uk in untracked:
