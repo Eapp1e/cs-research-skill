@@ -44,6 +44,7 @@ from _checks import formula
 from _checks import idea
 from _checks import lit
 from _checks import submission
+import experiments
 import rebuttal
 
 
@@ -121,7 +122,7 @@ def run_gate_bundle(
     # Stage ALL: Cross-stage dashboard
     if st_upper == "ALL":
         stages_out: Dict[str, Dict[str, object]] = {}
-        for st in ("S1", "S2", "S5", "S6"):
+        for st in ("S1", "S2", "S3", "S5", "S6"):
             r = run_gate_bundle(
                 root,
                 stage=st,
@@ -193,6 +194,24 @@ def run_gate_bundle(
             _update_state(state_path, state, {"date": today, "event": "gate_s2_audit", "verdict": verdict}, next_stage="S3" if (advance and res_s2["passed"]) else None)
             _sync_plan_and_eval_log(root, "S2", today, verdict, score_s2, len(res_s2["errors"]), len(res_s2["warnings"]), f"l3_cov={res_s2.get('l3_coverage_pct', 0)}%")
         return {"stage": "S2", "verdict": verdict, "readiness_score": score_s2, "blocking_errors": len(res_s2["errors"]), "warnings": len(res_s2["warnings"]), "detail": res_s2}
+
+    # Stage S3 Gate: Experiments, Datasets & Raw Result Integrity (GATE 2)
+    if st_upper == "S3":
+        res_s3 = experiments.audit_project_stage3(root)
+        blk = len(res_s3["errors"])
+        wrn = len(res_s3["warnings"])
+        sc3 = max(0, 100 - blk * 20 - min(25, wrn * 5))
+        verdict = "READY" if (blk == 0 and wrn <= 1) else ("NEEDS_POLISH" if blk == 0 else "BLOCKED")
+        if write_report:
+            _update_state(
+                state_path,
+                state,
+                {"date": today, "event": "gate_s3_experiments", "verdict": verdict, "score": sc3},
+                advance_gate="gate_2_experiment_integrity" if (advance and verdict == "READY") else None,
+                next_stage="S4" if (advance and verdict == "READY") else None,
+            )
+            _sync_plan_and_eval_log(root, "S3", today, verdict, sc3, blk, wrn, f"res_files={res_s3['result_files']}, tsv={res_s3['tsv_trials']}")
+        return {"stage": "S3", "verdict": verdict, "readiness_score": sc3, "blocking_errors": blk, "warnings": wrn, "detail": res_s3}
 
     # Stage S5 Gate: Fast Prose, De-AI, Cross-Refs & Formula Alignment
     if st_upper == "S5":
@@ -390,9 +409,9 @@ def run_gate_bundle(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Unified stage-aware CS paper gate runner v3.0 (S1/S2/S5/S6/S7/S7B/S8/ALL).")
+    parser = argparse.ArgumentParser(description="Unified stage-aware CS paper gate runner v3.1 (S1/S2/S3/S5/S6/S7/S7B/S8/ALL).")
     parser.add_argument("--project", "-p", type=Path, required=True, help="Path to paper workspace root")
-    parser.add_argument("--stage", default="S6", choices=["S1", "S2", "S5", "S6", "S7", "S7B", "S8", "ALL"], help="Pipeline stage gate to audit")
+    parser.add_argument("--stage", default="S6", choices=["S1", "S2", "S3", "S5", "S6", "S7", "S7B", "S8", "ALL"], help="Pipeline stage gate to audit")
     parser.add_argument("--anonymity", action="store_true", help="Force double-blind anonymity scan")
     parser.add_argument("--online-bib", action="store_true", help="Enable live Crossref/DBLP/OpenAlex/arXiv lookup")
     parser.add_argument("--strict-lit", action="store_true", help="Also enforce Stage 2 L3 evidence_ledger coverage during S6/S7")

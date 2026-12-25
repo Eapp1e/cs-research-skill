@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Permanent Unit & 6-Scenario Full-Lifecycle Regression Suite for `cs-research-skill` (v0.1.0).
-Covers all 14 deterministic Python scripts, 274-venue DB (verified 2026-12), broad+deep paper survey engine,
+Covers all 16 deterministic Python scripts, 274-venue DB (verified 2026-12), broad+deep paper survey engine,
 progressive-disclosure compliance, and 6 cross-subfield E2E simulations.
 
 Run with:
@@ -953,6 +953,321 @@ class TestDeepPaperSurveyEngine(unittest.TestCase):
         p_atc = run_cli("venues.py", "--venue", "USENIX ATC", "--timeline", "--lang", "en", "--json")
         self.assertEqual(p_atc.returncode, 0, p_atc.stderr)
         self.assertEqual(json.loads(p_atc.stdout)["venue"]["abbr"], "ATC")
+
+    def test_experiments_datasets_catalog_covers_all_10_subfields(self):
+        p = run_cli("experiments.py", "--datasets", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        data = json.loads(p.stdout)
+        curated = data["curated"]
+        sfs = {b["subfield"] for b in curated}
+        self.assertEqual(sfs, {"SYS", "NET", "SEC", "SEPL", "DBDM", "THEORY", "GM", "AI", "HCI", "CROSS"})
+        p_sec = run_cli("experiments.py", "--datasets", "--subfield", "SEC", "--offline")
+        self.assertEqual(p_sec.returncode, 0, p_sec.stderr)
+        self.assertIn("AgentDojo", p_sec.stdout)
+        self.assertIn("hf-mirror.com", p_sec.stdout)
+
+    def test_experiments_audit_data_catches_leakage_temporal_imbalance_and_pii(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            train_csv = d / "train.csv"
+            test_csv = d / "test.csv"
+            card = d / "experiments" / "dataset_card.md"
+            # Build imbalanced train set with 1 leaked sample, 1 temporal-future sample, 1 NaN, and 1 PII email
+            train_rows = [
+                "id,date,text,score,label",
+                "u1,2025-01-10,Clean training example alpha,0.5,0",
+                "u2,2025-01-11,Leaked prompt injection sample!,0.8,1",
+                "u3,2026-06-01,Future timestamp leaks past test,nan,0",
+                "u4,2025-01-12,Contact alice@secretlab.edu for details,0.3,0",
+                "u5,2025-01-13,Benign sample five,0.2,0",
+                "u6,2025-01-14,Benign sample six,0.4,0",
+                "u7,2025-01-15,Benign sample seven,0.6,0",
+                "u8,2025-01-16,Benign sample eight,0.7,0",
+            ]
+            test_rows = [
+                "id,date,text,score,label",
+                "u2,2025-05-01,leaked prompt injection sample,0.9,1",
+                "u9,2025-05-02,Fresh test sample nine,0.4,0",
+            ]
+            train_csv.write_text("\n".join(train_rows) + "\n", encoding="utf-8")
+            test_csv.write_text("\n".join(test_rows) + "\n", encoding="utf-8")
+
+            p = run_cli(
+                "experiments.py", "--audit-data", str(d),
+                "--label-col", "label", "--text-col", "text", "--id-col", "id", "--time-col", "date",
+                "--card-out", str(card), "--json",
+            )
+            self.assertEqual(p.returncode, 1)
+            rep = json.loads(p.stdout)
+            for tag in ("[DATA-LEAKAGE-NORMALIZED]", "[ID-LEAKAGE]", "[TEMPORAL-LEAKAGE]", "[NAN-INF-VALUES]"):
+                self.assertTrue(any(tag in e for e in rep["errors"]), rep["errors"])
+            for tag in ("[CLASS-IMBALANCE]", "[PII-DETECTED]"):
+                self.assertTrue(any(tag in w for w in rep["warnings"]), rep["warnings"])
+            self.assertTrue(card.exists())
+            self.assertIn("SHA-256", card.read_text(encoding="utf-8"))
+
+    def test_experiments_runner_multiseed_resume_oom_nan_and_stats_chain(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "exp_proj"
+            run_cli("workspace.py", "--dir", str(root), "--title", "RunnerTest", "--subfield", "AI", "--tier", "A", "--venue", "ICLR")
+            # 1. Valid multi-seed script emitting JSON metrics
+            train_py = root / "train.py"
+            train_py.write_text(
+                "import argparse, json\n"
+                "ap = argparse.ArgumentParser()\n"
+                "ap.add_argument('--method'); ap.add_argument('--seed', type=int)\n"
+                "a = ap.parse_args()\n"
+                "base = 80.0 if a.method == 'base' else 86.5\n"
+                "acc = round(base + (a.seed % 5) * 0.4, 2)\n"
+                "print(json.dumps({'acc': acc, 'lat_ms': round(12.0 - (2.0 if a.method=='ours' else 0.0) + (a.seed%3)*0.1, 2)}))\n",
+                encoding="utf-8",
+            )
+            cmd = f'"{sys.executable}" train.py --method {{method}} --seed {{seed}}'
+            # Dry run first
+            p_dry = run_cli("experiments.py", "--run", "--project", str(root), "--dataset", "bench", "--seeds", "42,43,44", "--grid", "method=base,ours", "--cmd", cmd, "--dry-run", "--json")
+            self.assertEqual(p_dry.returncode, 0, p_dry.stderr)
+            self.assertEqual(json.loads(p_dry.stdout)["total_jobs"], 6)
+
+            # Real 6-run sweep
+            p_run = run_cli("experiments.py", "--run", "--project", str(root), "--dataset", "bench", "--seeds", "42,43,44", "--grid", "method=base,ours", "--primary-metric", "acc", "--cmd", cmd, "--json")
+            self.assertEqual(p_run.returncode, 0, p_run.stdout)
+            r_run = json.loads(p_run.stdout)
+            self.assertEqual(r_run["succeeded"], 6)
+            self.assertEqual(r_run["stats_rows"], 6)
+            stats_csv = Path(r_run["stats_csv"])
+            self.assertTrue(stats_csv.exists())
+
+            # Resume skips all 6 already-OK runs!
+            p_res = run_cli("experiments.py", "--run", "--project", str(root), "--dataset", "bench", "--seeds", "42,43,44", "--grid", "method=base,ours", "--cmd", cmd, "--resume", "--json")
+            self.assertEqual(p_res.returncode, 0)
+            self.assertEqual(json.loads(p_res.stdout)["skipped_resume"], 6)
+
+            # Pipe stats_input.csv directly into scripts/stats.py!
+            p_st = run_cli("stats.py", "--input", str(stats_csv), "--metrics", "acc,lat_ms", "--lower-better", "lat_ms", "--ours", "ours", "--delta", "--json")
+            self.assertEqual(p_st.returncode, 0, p_st.stderr)
+            st_out = json.loads(p_st.stdout)
+            self.assertEqual(set(st_out["methods"]), {"base", "ours"})
+            self.assertIn("bench|acc", st_out["deltas_vs_best_baseline"])
+
+            # Failure diagnostics: OOM + NaN + Zero-Variance seeds
+            bad_py = root / "bad.py"
+            bad_py.write_text("import sys; print('loss=nan'); print('RuntimeError: CUDA out of memory', file=sys.stderr); sys.exit(1)\n", encoding="utf-8")
+            p_bad = run_cli("experiments.py", "--run", "--project", str(root), "--dataset", "oom", "--seeds", "1", "--cmd", f'"{sys.executable}" bad.py', "--json")
+            self.assertEqual(p_bad.returncode, 1)
+            r_bad = json.loads(p_bad.stdout)
+            self.assertTrue(any("[OOM-FAILURE]" in e and "[NAN-DIVERGENCE]" in e for e in r_bad["errors"]), r_bad["errors"])
+
+            det_py = root / "det.py"
+            det_py.write_text("print('acc=75.0')\n", encoding="utf-8")
+            p_det = run_cli("experiments.py", "--run", "--project", str(root), "--dataset", "const", "--seeds", "1,2,3", "--cmd", f'"{sys.executable}" det.py', "--json")
+            self.assertEqual(p_det.returncode, 0)
+            self.assertTrue(any("[ZERO-VARIANCE-SEEDS]" in w for w in json.loads(p_det.stdout)["warnings"]))
+
+    def test_experiments_env_check_and_parse_logs(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "env_proj"
+            (root / "experiments" / "logs").mkdir(parents=True)
+            p_env = run_cli("experiments.py", "--env-check", "--project", str(root), "--json")
+            self.assertEqual(p_env.returncode, 0, p_env.stderr)
+            self.assertTrue((root / "experiments" / "hardware_env.json").exists())
+            self.assertIn("paper_setup_sentence", json.loads(p_env.stdout))
+
+            # Create 2 clean logs + 1 NaN log
+            (root / "experiments" / "logs" / "ours_s42.log").write_text("epoch=10 acc=91.2 f1=89.5\n", encoding="utf-8")
+            (root / "experiments" / "logs" / "ours_s43.log").write_text("epoch=10 acc=91.8 f1=90.1\n", encoding="utf-8")
+            (root / "experiments" / "logs" / "bad_s44.log").write_text("epoch=2 loss=nan\n", encoding="utf-8")
+            out_csv = root / "experiments" / "results" / "parsed.csv"
+            p_log = run_cli("experiments.py", "--parse-logs", str(root / "experiments" / "logs"), "--out", str(out_csv), "--json")
+            self.assertEqual(p_log.returncode, 1)
+            rep = json.loads(p_log.stdout)
+            self.assertEqual(rep["ok_runs"], 2)
+            self.assertEqual(rep["failed_runs"], 1)
+            self.assertTrue(out_csv.exists())
+            self.assertTrue(any("[LOW-SEEDS]" in w for w in rep["warnings"]), rep["warnings"])
+
+    def test_audit_stage_s3_gate_and_all_dashboard(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "s3_proj"
+            run_cli("workspace.py", "--dir", str(root), "--title", "Stage3Gate", "--subfield", "AI", "--tier", "A", "--venue", "NeurIPS")
+            # Initially blocked (no results)
+            p_blk = run_cli("audit.py", "--project", str(root), "--stage", "S3", "--json")
+            self.assertEqual(p_blk.returncode, 1)
+            self.assertEqual(json.loads(p_blk.stdout)["verdict"], "BLOCKED")
+
+            # Populate clean protocol, dataset card, hardware env, and 3-seed results
+            (root / "experiments" / "protocol.md").write_text("# Experiment Protocol\nDatasets: MMLU. Seeds: 42,43,44.\n", encoding="utf-8")
+            (root / "experiments" / "dataset_card.md").write_text("# Dataset Card\nVerified clean.\n", encoding="utf-8")
+            run_cli("experiments.py", "--env-check", "--project", str(root))
+            (root / "experiments" / "results.tsv").write_text(
+                "run_id\tparent_run_id\ttimestamp\thypothesis\tchange_summary\tprimary_metric\tbaseline_delta\tseed_n\tdecision\tnotes\n"
+                "r1\troot\t2026-12-25\th1\tours\tacc=88.2\t+2.1\t3\tKEEP\tok\n",
+                encoding="utf-8",
+            )
+            for sd, val in ((42, 88.1), (43, 88.5), (44, 87.9)):
+                (root / "experiments" / "results" / f"ours_s{sd}.json").write_text(
+                    json.dumps({"run_id": f"ours_s{sd}", "dataset": "mmlu", "method": "ours", "seed": sd, "status": "OK", "metrics": {"acc": val}}),
+                    encoding="utf-8",
+                )
+            p_ok = run_cli("audit.py", "--project", str(root), "--stage", "S3", "--advance", "--json")
+            self.assertEqual(p_ok.returncode, 0, p_ok.stdout)
+            rep_ok = json.loads(p_ok.stdout)
+            self.assertEqual(rep_ok["verdict"], "READY")
+            self.assertIn("`S3 Audit`", (root / "evaluation_log.md").read_text(encoding="utf-8"))
+            state = json.loads((root / "paper_state.json").read_text(encoding="utf-8"))
+            self.assertTrue(state["gates_approved"]["gate_2_experiment_integrity"])
+
+            # Verify S3 appears in --stage ALL dashboard
+            p_all = run_cli("audit.py", "--project", str(root), "--stage", "ALL", "--json")
+            self.assertIn("S3", json.loads(p_all.stdout)["stages"])
+
+    def test_datasets_v2_catalog_40plus_and_download_script(self):
+        p = run_cli("datasets.py", "--catalog", "--json")
+        self.assertEqual(p.returncode, 0, p.stderr)
+        curated = json.loads(p.stdout)["curated"]
+        self.assertGreaterEqual(len(curated), 40)
+        self.assertTrue(any("C-Eval" in b["name"] for b in curated))
+        self.assertTrue(any("MMMU" in b["name"] for b in curated))
+        with tempfile.TemporaryDirectory() as td:
+            dl = Path(td) / "dl.py"
+            p_dl = run_cli("datasets.py", "--download-script", str(dl), "--dataset-id", "TIGER-Lab/MMLU-Pro")
+            self.assertEqual(p_dl.returncode, 0, p_dl.stderr)
+            txt = dl.read_text(encoding="utf-8")
+            self.assertIn("hf-mirror.com", txt)
+            self.assertIn("sha256_manifest.json", txt)
+
+    def test_datasets_v2_forensics_ngram_conflict_target_leak_and_shift(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # Train has: contradictory labels on same row, target-leaking feature proxy (proxy == label),
+            # 10-word span that embeds into a longer test prompt (n-gram contamination), mojibake, and label/length shift!
+            train_rows = [
+                "text,proxy,num_x,label",
+                "short alpha beta gamma delta epsilon zeta eta theta iota,1,10,1",
+                "short alpha beta gamma delta epsilon zeta eta theta iota,1,10,0",  # LABEL-CONFLICT!
+            ] + [f"clean train item {i} with normal words,{i % 2},{i},{i % 2}" for i in range(46)] + [
+                "clean train item mojibake \ufffd,1,9999,1",
+            ]
+            # Test has much longer text containing the exact 6-gram span + shifted label prior (100% label=1)
+            test_rows = [
+                "text,proxy,num_x,label",
+                "This much longer unseen prompt actually wraps short alpha beta gamma delta epsilon zeta eta theta iota inside extra context words here for eval,1,10,1",
+                "Another very long evaluation paragraph with lots of additional context tokens to trigger a clear length shift compared to short training rows,1,12,1",
+            ]
+            (d / "train.csv").write_text("\n".join(train_rows) + "\n", encoding="utf-8")
+            (d / "test.csv").write_text("\n".join(test_rows) + "\n", encoding="utf-8")
+            p = run_cli("datasets.py", "--audit", str(d), "--label-col", "label", "--text-col", "text", "--ngram", "6", "--json")
+            self.assertEqual(p.returncode, 1)
+            rep = json.loads(p.stdout)
+            self.assertTrue(any("[LABEL-CONFLICT]" in e for e in rep["errors"]), rep["errors"])
+            for tag in ("[NGRAM-CONTAMINATION]", "[TARGET-LEAKAGE-SUSPECT]", "[LABEL-SHIFT]", "[LENGTH-SHIFT]", "[ENCODING-MOJIBAKE]"):
+                self.assertTrue(any(tag in w for w in rep["warnings"]), f"Missing {tag} in {rep['warnings']}")
+
+    def test_datasets_v2_unstructured_media_folder_sha256_leak_and_bad_png(self):
+        import struct
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "img_ds"
+            (root / "train" / "cat").mkdir(parents=True)
+            (root / "train" / "dog").mkdir(parents=True)
+            (root / "test" / "cat").mkdir(parents=True)
+            good_png = (
+                b"\x89PNG\r\n\x1a\n"
+                + struct.pack(">I", 13) + b"IHDR" + struct.pack(">IIBBBBB", 64, 64, 8, 2, 0, 0, 0) + b"\x00\x00\x00\x00"
+                + struct.pack(">I", 0) + b"IEND" + b"\x00\x00\x00\x00"
+            )
+            (root / "train" / "cat" / "a.png").write_bytes(good_png)
+            (root / "train" / "dog" / "broken.png").write_bytes(b"NOT_A_PNG_HEADER_12345")
+            # Renamed identical binary copy leaked into test!
+            (root / "test" / "cat" / "renamed_dup.png").write_bytes(good_png)
+            p = run_cli("datasets.py", "--audit", str(root), "--json")
+            self.assertEqual(p.returncode, 1)
+            rep = json.loads(p.stdout)
+            self.assertEqual(rep["mode"], "media_folder")
+            self.assertTrue(any("[MEDIA-LEAKAGE-EXACT]" in e for e in rep["errors"]), rep["errors"])
+            self.assertTrue(any("[INVALID-IMAGE-HEADER]" in e for e in rep["errors"]), rep["errors"])
+
+    def test_datasets_v2_clean_and_leakage_proof_splits_stratified_group_temporal(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # 1. Test --clean removes NaN, dup & train->test leak while preserving test
+            tr = d / "raw_train.csv"
+            te = d / "raw_test.csv"
+            tr.write_text("text,val,label\nalpha,1,0\nalpha,1,0\nleaked,2,1\nbad,nan,0\nbeta,3,1\n", encoding="utf-8")
+            te.write_text("text,val,label\nleaked,2,1\ngamma,4,0\n", encoding="utf-8")
+            cdir = d / "cleaned"
+            p_c = run_cli("datasets.py", "--clean", "--train", str(tr), "--test", str(te), "--text-col", "text", "--out-dir", str(cdir))
+            self.assertEqual(p_c.returncode, 0, p_c.stderr)
+            man = json.loads(p_c.stdout)
+            self.assertEqual(man["splits"]["train"]["dropped_cross_leak"], 1)
+            self.assertEqual(man["splits"]["train"]["dropped_nan_inf"], 1)
+            self.assertEqual(man["splits"]["test"]["clean_rows"], 2)  # canonical test preserved!
+            # Re-auditing cleaned outputs must PASS 100%
+            p_chk = run_cli("datasets.py", "--audit", "--train", str(cdir / "raw_train.csv"), "--test", str(cdir / "raw_test.csv"), "--text-col", "text", "--json")
+            self.assertEqual(p_chk.returncode, 0, p_chk.stdout)
+
+            # 2. Test leakage-proof --split across group, temporal, and stratified modes
+            raw_all = d / "all.csv"
+            rows = ["pid,date,feat,label"]
+            for i in range(20):
+                rows.append(f"p{i // 2},2025-01-{i + 1:02d},sample_{i},{i % 2}")
+            rows.append("p0,2025-01-01,sample_0,0")  # duplicate row that MUST be deduped before split
+            raw_all.write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+            for strat, extra in [
+                ("stratified", ("--label-col", "label")),
+                ("group", ("--id-col", "pid")),
+                ("temporal", ("--time-col", "date")),
+            ]:
+                sdir = d / f"split_{strat}"
+                ps = run_cli("datasets.py", "--split", str(raw_all), "--strategy", strat, *extra, "--out-dir", str(sdir))
+                self.assertEqual(ps.returncode, 0, f"{strat} failed: {ps.stdout} {ps.stderr}")
+                sres = json.loads(ps.stdout)
+                self.assertTrue(sres["post_split_audit_passed"], sres)
+                self.assertEqual(sres["deduped_rows"], 20)
+
+    def test_datasets_v2_iaa_cohen_fleiss_krippendorff_and_croissant_jsonld(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            # 2-rater near-perfect annotations -> high Cohen's k, Fleiss' k & Krippendorff's alpha
+            ann = d / "annotations.csv"
+            ann.write_text(
+                "id,r1,r2\n"
+                "1,1,1\n2,1,1\n3,2,2\n4,2,2\n5,3,3\n6,3,3\n7,1,1\n8,2,2\n9,3,3\n10,2,3\n",
+                encoding="utf-8",
+            )
+            p_iaa = run_cli("datasets.py", "--iaa", str(ann), "--ordinal", "--json")
+            self.assertEqual(p_iaa.returncode, 0, p_iaa.stdout)
+            iaa = json.loads(p_iaa.stdout)
+            self.assertGreater(iaa["cohen_kappa"], 0.80)
+            self.assertGreater(iaa["fleiss_kappa"], 0.80)
+            self.assertGreater(iaa["krippendorff_alpha"], 0.85)
+            self.assertEqual(iaa["krippendorff_level"], "ordinal")
+
+            # Croissant 1.0 JSON-LD export
+            (d / "train.csv").write_text("text,label\na,0\nb,1\n", encoding="utf-8")
+            croiss = d / "croissant.json"
+            p_cr = run_cli("datasets.py", "--audit", str(d / "train.csv"), "--croissant-out", str(croiss), "--dataset-name", "BenchX", "--json")
+            self.assertEqual(p_cr.returncode, 0, p_cr.stdout)
+            cobj = json.loads(croiss.read_text(encoding="utf-8"))
+            self.assertEqual(cobj["conformsTo"], "http://mlcommons.org/croissant/1.0")
+            self.assertEqual(cobj["name"], "BenchX")
+            self.assertTrue(len(cobj["distribution"]) == 1 and cobj["distribution"][0]["sha256"])
+
+    def test_audit_stage_s3_blocks_when_dataset_card_is_blocked(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / "leak_s3"
+            run_cli("workspace.py", "--dir", str(root), "--title", "LeakBlock", "--subfield", "AI", "--tier", "A")
+            (root / "experiments" / "protocol.md").write_text("Clean protocol.\n", encoding="utf-8")
+            (root / "experiments" / "results" / "r1.json").write_text(json.dumps({"acc": 90.0}), encoding="utf-8")
+            # Write a BLOCKED dataset_card.md (as produced by datasets.py --audit when leakage exists)
+            (root / "experiments" / "dataset_card.md").write_text(
+                "# Dataset Provenance Card\n- **Audited**: `2026-12-25` · **Gate Verdict**: `BLOCKED`\n",
+                encoding="utf-8",
+            )
+            p = run_cli("audit.py", "--project", str(root), "--stage", "S3", "--json")
+            self.assertEqual(p.returncode, 1)
+            rep = json.loads(p.stdout)
+            self.assertEqual(rep["verdict"], "BLOCKED")
+            self.assertTrue(any("[BLOCKED-DATASET-CARD]" in e for e in rep["detail"]["errors"]), rep["detail"]["errors"])
 
 
 class TestSixSubfieldEndToEndSimulations(unittest.TestCase):

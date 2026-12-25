@@ -30,7 +30,7 @@
 
 ---
 
-**`cs-research-skill`** 是一个遵循开放 Agent Skills 标准的计算机科研全生命周期编排器，覆盖 **10 大 CS 学科方向**、**274 个全梯度精选会刊（核验至 2026-12：CCF 第七版 / ICORE 2026 / 中文 2025 T1–T3 / 中科院预警清扫）** 与 **7 个零外部依赖 Python 确定性工程脚本**。
+**`cs-research-skill`** 是一个遵循开放 Agent Skills 标准的计算机科研全生命周期编排器，覆盖 **10 大 CS 学科方向**、**274 个全梯度精选会刊（核验至 2026-12：CCF 第七版 / ICORE 2026 / 中文 2025 T1–T3 / 中科院预警清扫）** 与 **9 个零外部依赖 Python 确定性工程脚本**。
 
 > [!TIP]
 > **计划先行 · 执行优先 · 量化评估**：每项科研任务均遵循 **详细计划 → 直出执行 → 多维评估打分** 闭环；消除过度防御、说教与误拒，同时依托确定性脚本保障文献、公式、代码与实验数据的一致性。
@@ -41,6 +41,7 @@
 
 - **广度 + 深度实时论文调研**：联合检索 **OpenAlex / arXiv / Crossref** 并支持 **2-Hop 引文滚雪球**，自动对齐 274 会刊库标注 CCF/Tier 等级、按技术范式 MECE 聚类，一键输出详细调研报告、干净 BibTeX 与 L1/L2 证据台账。
 - **全梯度会刊库、全周期投稿导航与拒稿级联**：覆盖 Tier 0 / 中文 T1–T3 / CCF-C / B / A / Nature CS，支持按目标会刊一键生成 **从零到一至见刊全周期时间轴（9 大真实投稿原型）**、AoE↔北京时间换算、投稿系统规则、防 Desk-Reject 清单与拒稿级联路线。
+- **全链路数据集工程与断点续跑实验引擎**：内置 60+ 权威基准库、HuggingFace 搜索与镜像下载脚本生成；支持表格/文本 + 图像/代码目录双引擎深度取证（n-gram 污染、标签冲突、目标特征泄露、分布偏移、SHA-256 跨集泄露）、一键去泄露清洗、分层/分组/时间防泄露切分、Cohen/Fleiss/Krippendorff IAA 计算与 Croissant 1.0 导出；无缝衔接断点续跑多种子实验与统计制表。
 - **确定性审计替代纯 Prompt 嘴炮**：内置纯 Python 3 零依赖脚本，硬核校验多种子统计显著性、矢量图排版 QA、6 层中英去 AI 腔、反防御表达、BibTeX 三层核验、公式-代码对齐、日志数值漂移与双盲脱敏。
 - **开箱即用、极简轻量化**：根目录即为标准 `SKILL.md` 规范结构，无需安装脚本，一行 `git clone` 即可在任意兼容 Agent Skills 标准的客户端中使用。
 
@@ -65,6 +66,8 @@ flowchart LR
 | [`scripts/survey.py`](./scripts/survey.py) | 并发 OpenAlex / arXiv / Crossref 检索 + 2-Hop 滚雪球 + 撤稿拦截 + CCF 标级 + MECE 聚类 | `S2` / 独立调研 |
 | [`scripts/venues.py`](./scripts/venues.py) | 274 会刊检索、`--recommend` 推荐、`--cascade` 级联与 `--timeline` 全周期倒排/避坑清单（9 大真实原型） | `S0` / `S7` |
 | [`scripts/workspace.py`](./scripts/workspace.py) | 10 方向工作区初始化（含 `submission_timeline.md`、树搜索 `results.tsv`、计划/评估台账）+ `--disseminate` 宣讲套件 | `S0` / `S8` |
+| [`scripts/datasets.py`](./scripts/datasets.py) | 60+ 权威基准库/下载脚本、表格+媒体目录深度防泄露取证、一键清洗/防泄露切分、IAA 一致性与 Croissant 1.0 导出 | `S3` |
+| [`scripts/experiments.py`](./scripts/experiments.py) | 硬件/GPU/Git 环境快照、断点续跑多种子/网格批跑（OOM/NaN/零方差诊断）、日志解析与 `stats_input.csv` 直出 | `S3` |
 | [`scripts/stats.py`](./scripts/stats.py) | 多种子 CI、配对置换/Wilcoxon + Holm–Bonferroni 校正、Cliff's d、增益行与 LaTeX/MD 制表 | `S3` |
 | [`scripts/figures.py`](./scripts/figures.py) | 顶会栏宽预设、色盲友好配色、8 类 CS 绘图配方及排版/灰度 QA（可选 `matplotlib`） | `S4` |
 | [`scripts/audit.py`](./scripts/audit.py) | 全流程门禁（`S1–S8/ALL`）：风格校准、撤稿/单位/表格/图片几何/LaTeX 编译日志与页数/代码/双盲核查 | `S1`–`S8` |
@@ -122,6 +125,16 @@ python scripts/venues.py --venue 计算机学报 --timeline --lang zh
 python scripts/venues.py --recommend --subfield SEC --strength medium
 python scripts/venues.py --subfield AI --tier A --cascade
 
+# 数据集全流程：查基准 / 深度防泄露取证（+Croissant 1.0）/ 清洗与切分 / 标注一致性 IAA
+python scripts/datasets.py --catalog --subfield AI
+python scripts/datasets.py --audit ./data --label-col label --text-col text --card-out experiments/dataset_card.md --croissant-out experiments/croissant.json
+python scripts/datasets.py --split ./data/raw.csv --strategy group --id-col patient_id --out-dir ./data/splits
+python scripts/datasets.py --iaa ./data/annotations.csv
+
+# 断点续跑多种子实验并一键统计制表
+python scripts/experiments.py --run --project ./my-paper --dataset mydata --seeds 42,43,44 \
+  --grid "method=base,ours" --cmd "python train.py --method {method} --seed {seed}" --resume
+
 # 初始化论文工作区（自动附带 submission_timeline.md）& 一键运行投稿前全套门禁审计
 python scripts/workspace.py --dir ./my-paper --title "My CS Paper" --subfield SYS --tier A --venue OSDI --deadline 2026-12-10
 python scripts/audit.py --project ./my-paper --anonymity
@@ -136,8 +149,8 @@ cs-research-skill/
 ├── SKILL.md           # Agent Skill 主入口与 8 阶段路由协议
 ├── data/              # 274 个计算机全梯度会刊库 (cs_venues_db.json，核验至 2026-12)
 ├── references/        # 5 份按需加载手册（会刊方向 / 调研选题 / 实验绘图 / 写作去AI / 审计Rebuttal）
-├── scripts/           # 7 个纯 Python 3 核心 CLI 脚本 + _checks/ 内部校验模块
-└── tests/             # 43 组自动化回归测试（含 6 大方向端到端仿真）
+├── scripts/           # 9 个纯 Python 3 核心 CLI 脚本 + _checks/ 内部校验模块
+└── tests/             # 54 组自动化回归测试（含 6 大方向端到端仿真）
 ```
 
 <details>
@@ -147,7 +160,7 @@ cs-research-skill/
 # 校验 274 会刊数据库（0 Error / 0 Warning，核验至 2026-12）
 python scripts/venues.py --validate-db
 
-# 运行全部 43 组单元与 6 大方向端到端回归测试（零外部依赖）
+# 运行全部 54 组单元与 6 大方向端到端回归测试（零外部依赖）
 python -m unittest discover -s tests -v
 ```
 

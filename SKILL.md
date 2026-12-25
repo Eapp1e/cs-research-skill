@@ -12,9 +12,11 @@ description: >-
   release. Triggers on: 发论文, 计算机论文, 科研全流程, 广度调研, 深度调研,
   调研论文, 文献调研, 文献综述, 综述报告, 研究现状, 选刊选会, CCF, 顶会,
   写论文, 论文润色, 去AI味, 模拟审稿, rebuttal, 回复审稿意见, 投稿周期,
-  截稿时间, 投稿流程, 投稿注意事项, cs paper, write paper, paper survey,
-  deep literature review, research landscape, target venue, submission
-  timeline, CFP deadline, paper audit, citation audit, peer review.
+  截稿时间, 投稿流程, 投稿注意事项, 数据集, 基准测试, 数据泄露, 跑实验,
+  跑数据, 多随机种子, cs paper, write paper, paper survey, deep literature
+  review, research landscape, target venue, submission timeline, CFP deadline,
+  benchmark dataset, data leakage, run experiments, hyperparameter sweep,
+  paper audit, citation audit, peer review.
 ---
 
 # CS Research Skill
@@ -57,6 +59,7 @@ Whenever this skill executes any non-trivial task (survey, experiment design, dr
   1. **Live-Verify Official Current-Year CFP First** (when web access is available, check exact current-year Abstract/Full-Paper/Supp/Rebuttal/Camera-Ready dates and policy updates—never fabricate dates; label verified dates vs. typical windows clearly).
   2. Run `python scripts/venues.py --venue <TARGET> --timeline [--deadline YYYY-MM-DD] [--lang zh|en]` to output the full `S0 → S8` roadmap, AoE/Beijing timezone conversion, portal rules, arXiv anonymity window, deliverables, and Zero-Desk-Reject checklist.
   3. Chain directly into `scripts/workspace.py --venue <TARGET> --deadline <DATE>` to turn the timeline into an active 0-to-1 paper workspace (`submission_timeline.md` + `work_plan.md` + LaTeX skeleton).
+- **Datasets, Leakage Forensics & Running Experiments** (*"找数据集 / 下载镜像 / 查数据泄露或污染 / 数据清洗切分 / 标注一致性 IAA / 跑实验或 OOM-NaN 排查"*): Load [references/experiments-and-figures.md](./references/experiments-and-figures.md) and run `scripts/datasets.py` (`--catalog`/`--search`/`--download-script`, `--audit`, `--clean`, `--split`, `--iaa`, `--croissant-out`) and `scripts/experiments.py` (`--env-check`, `--run --resume`, `--parse-logs`), then pipe `stats_input.csv` into `scripts/stats.py` and verify via `audit.py --stage S3`.
 - **Broad & Deep Paper Survey** (*"调研某方向论文并给详细报告"*, *"paper survey"*): Load [references/survey-and-ideation.md](./references/survey-and-ideation.md) and run `scripts/survey.py --snowball`, then synthesize deep mechanistic dossiers, MECE taxonomy, contradictions, and publishable gaps directly.
 - **Single-Stage Task** (or `[direct-mode]`): Jump straight to the matching playbook and script below without detours.
 - **End-to-End Paper Project**: Infer subfield/tier/language from context (ask concisely only if ambiguous), initialize via `scripts/workspace.py` (with `--venue` & `--deadline` when known), and execute through requested stages smoothly.
@@ -72,7 +75,7 @@ Use `[GATE]` checkpoints only when the user requests staged sign-off; otherwise 
 | **S0. Venues & Setup** | Target subfield, venue cascade & full submission timeline | `paper_state.json`, `submission_timeline.md` | [venues-and-subfields.md](./references/venues-and-subfields.md) | `workspace.py`, `venues.py --timeline` |
 | **S1. Ideation** | 5-dim scoring, tension & falsification plan | `idea_card.md`, `research_contract.md` | [survey-and-ideation.md](./references/survey-and-ideation.md) | `audit.py --stage S1` |
 | **S2. Literature Survey** | OpenAlex/arXiv/Crossref + 2-hop snowball, MECE & gaps | `deep_survey_report.md`, `survey_refs.bib`, `evidence_ledger.json` | [survey-and-ideation.md](./references/survey-and-ideation.md) | `survey.py`, `audit.py --stage S2` |
-| **S3. Experiments** | Two-loop `results.tsv`, multi-seed CI/Wilcoxon/Holm–Bonferroni | `experiments/protocol.md`, `results.tsv`, `paper/tables/*.tex` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `stats.py` |
+| **S3. Experiments** | Dataset catalog/forensics/split/IAA/Croissant, crash-safe multi-seed sweeps, CI/Wilcoxon/Holm–Bonferroni | `dataset_card.md`, `croissant.json`, `hardware_env.json`, `results.tsv`, `stats_input.csv`, `paper/tables/*.tex` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `datasets.py`, `experiments.py`, `stats.py`, `audit.py --stage S3` |
 | **S4. Story & Figures** | Claim-Evidence Map, vector figures & Draw.io diagrams + binary QA | `paper_story.md`, `claim_evidence_map.md`, `figures/*.pdf` | [experiments-and-figures.md](./references/experiments-and-figures.md) | `figures.py` |
 | **S5. Drafting & De-AI** | Style calibration, rhetoric layer, `table_lint` & 6-layer de-AI | `paper/main.tex`, `style_profile.json`, `paper/sections/*.tex` | [writing-and-deai.md](./references/writing-and-deai.md) | `audit.py --stage S5`, `_checks/draft.py` |
 | **S6. Audit & Review** | 7-mode gate, code-formula-log-conclusion sync, 3-layer BibTeX, blind 5-seat panel | `reviews/audit_bundle.md`, `reviews/panel_review.md` | [audit-and-rebuttal.md](./references/audit-and-rebuttal.md) | `audit.py --stage S6` / `--stage ALL` |
